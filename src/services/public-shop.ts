@@ -1,5 +1,7 @@
 import "server-only";
+import type { DayHours } from "@/core/hours";
 import { asVisitor, beforeShop } from "@/db/context";
+import { readWeeks } from "./hours";
 
 // What anyone may see about a shop without signing in.
 
@@ -13,7 +15,7 @@ export type PublicService = {
   most_pence: number;
   least_minutes: number;
   most_minutes: number;
-  barbers: { id: string; name: string }[];
+  barbers: { id: string; name: string; pence: number; minutes: number }[];
 };
 
 /** The server turns the web address into a shop. Nothing else may choose one. */
@@ -33,7 +35,10 @@ export async function listPublicServices(shopId: string): Promise<PublicService[
            max(coalesce(bs.price_pence, s.price_pence)) as most_pence,
            min(coalesce(bs.duration_minutes, s.duration_minutes)) as least_minutes,
            max(coalesce(bs.duration_minutes, s.duration_minutes)) as most_minutes,
-           json_agg(json_build_object('id', b.id, 'name', b.display_name)
+           json_agg(json_build_object(
+             'id', b.id, 'name', b.display_name,
+             'pence', coalesce(bs.price_pence, s.price_pence),
+             'minutes', coalesce(bs.duration_minutes, s.duration_minutes))
                     order by b.sort_order, b.display_name) as barbers
     from app.services s
     join app.barber_services bs on bs.service_id = s.id
@@ -41,4 +46,28 @@ export async function listPublicServices(shopId: string): Promise<PublicService[
     where s.active
     group by s.id
     order by s.sort_order, s.name`);
+}
+
+export type ShopFacts = {
+  name: string;
+  address: string;
+  notice_minutes: number;
+  window_days: number;
+  cutoff_minutes: number;
+  barbers: { id: string; name: string; week: DayHours[] }[];
+};
+
+/** Opening hours and booking rules, for answering questions. */
+export async function getShopFacts(shopId: string): Promise<ShopFacts> {
+  return asVisitor(shopId, async (tx) => {
+    const [shop] = await tx<Omit<ShopFacts, "barbers">[]>`
+      select name, address, booking_notice_minutes as notice_minutes, booking_window_days as window_days,
+             cancel_cutoff_minutes as cutoff_minutes
+      from app.shops`;
+    if (!shop) throw new Error("The shop is missing");
+    const barbers = await tx<{ id: string; name: string }[]>`
+      select id, display_name as name from app.barbers where active order by sort_order, display_name`;
+    const weeks = await readWeeks(tx, barbers.map((barber) => barber.id));
+    return { ...shop, barbers: barbers.map((barber) => ({ ...barber, week: weeks.get(barber.id) ?? [] })) };
+  });
 }

@@ -32,6 +32,8 @@ export type OnlineBooking = {
   formKey: string;
   /** The visitor's network address, for rate limits. Never stored as it is. */
   address: string;
+  /** Set when the AI took the booking, so the result can be traced to the chat. */
+  chat?: { conversationId: string; proposalId: string };
 };
 
 type Problem =
@@ -52,11 +54,8 @@ export async function bookOnline(
 
   // The same form sent twice gives the same key and link. Changing anything
   // about the appointment makes it a different request.
-  const details = [
-    shopId, input.formKey, input.serviceId, input.barberId, input.startsAt.toISOString(), input.email,
-  ];
-  const token = keyedHash("booking-link", ...details).toString("base64url");
-  const requestKey = asUuid(keyedHash("booking-request", ...details));
+  const token = bookingToken(shopId, input);
+  const requestKey = asUuid(keyedHash("booking-request", ...requestDetails(shopId, input)));
 
   let result: Result<object, "refused" | "not_offered" | "slot_taken"> | Extract<Problem, { error: "price_changed" }>;
   try {
@@ -71,6 +70,15 @@ export async function bookOnline(
   }
   return result.error === "price_changed" ? result : { ok: false, error: result.error };
 }
+
+type RequestDetails = Pick<OnlineBooking, "formKey" | "serviceId" | "barberId" | "startsAt" | "email">;
+
+const requestDetails = (shopId: string, input: RequestDetails) =>
+  [shopId, input.formKey, input.serviceId, input.barberId, input.startsAt.toISOString(), input.email];
+
+/** The secret part of a booking's link. Worked out again when needed, never stored. */
+export const bookingToken = (shopId: string, input: RequestDetails) =>
+  keyedHash("booking-link", ...requestDetails(shopId, input)).toString("base64url");
 
 async function book(
   tx: TransactionSql, shopId: string, input: OnlineBooking,
@@ -117,7 +125,10 @@ async function book(
   const bookingId = await ownDiary(tx).add({
     shop_id: shopId, barber_id: slot.barber_id, service_id: input.serviceId, client_id: client.id,
     starts_at: slot.starts_at, ends_at: slot.ends_at, price_pence: slot.price_pence,
-    name_on_booking: input.name, source: "form",
+    name_on_booking: input.name,
+    ...(input.chat
+      ? { source: "ai", credited_to: "ai", conversation_id: input.chat.conversationId } as const
+      : { source: "form" } as const),
     marketing_requested: input.marketingWording !== null, request_key: requestKey,
   });
   await tx`
@@ -126,12 +137,17 @@ async function book(
             ${slot.ends_at}::timestamptz + make_interval(days => ${LINK_DAYS_AFTER}))`;
   await tx`
     insert into app.audit_log (shop_id, actor_type, action, target_type, target_id)
-    values (${shopId}, 'client', 'booking.created', 'booking', ${bookingId})`;
+    values (${shopId}, ${input.chat ? "ai" : "client"}, 'booking.created', 'booking', ${bookingId})`;
+  if (input.chat) {
+    await tx`update app.booking_proposals set used_at = ${now} where id = ${input.chat.proposalId}`;
+  }
   return { ok: true } as const;
 }
 
 /** The next 3 free times for the same service and barber, from the time wanted. */
-async function nextFree(shopId: string, wanted: OnlineBooking, now: Date): Promise<Slot[]> {
+export async function nextFree(
+  shopId: string, wanted: { serviceId: string; barberId: string | null; startsAt: Date }, now: Date,
+): Promise<Slot[]> {
   const result = await findAvailability(shopId, {
     serviceId: wanted.serviceId, barberId: wanted.barberId, from: londonDate(wanted.startsAt), days: 14,
   }, now);

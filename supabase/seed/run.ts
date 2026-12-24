@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { addDays, weekdayOf } from "../../src/core/time";
@@ -23,6 +24,9 @@ const auth = createClient(settings.auth, settings.secret, { auth: { persistSessi
 try {
   const [existing] = await sql`select 1 from app.shops where slug = ${shop.slug}`;
   if (existing) throw new Error("The sample shop already exists. Run pnpm db:reset to start again.");
+
+  // Messages "sent" from the database this replaces.
+  await rm(".dev-inbox.jsonl", { force: true });
 
   const [clock] = await sql<{ today: string; minutes: number }[]>`
     select (now() at time zone 'Europe/London')::date::text as today,
