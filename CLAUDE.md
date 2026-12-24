@@ -4,7 +4,7 @@ An AI front desk for UK barber shops. Its one job is to keep the chairs full. Cl
 
 The design, schema, defaults and costs are in [docs/PLAN.md](docs/PLAN.md). Read the relevant section before starting a phase. If the code needs to differ from the plan, say so and update the plan in the same commit.
 
-**Current state:** phases 1 (setup, schema, row level security, login, seed data), 2 (shop settings, barbers, hours, staff logins, availability), 3 (booking logic, online form, day view, walk-ins) and 4 (AI receptionist, one-time codes, handover) are finished. All 34 live conversations passed once on Claude Opus 5.6; the cheaper models are untested. Phase 5 is next. Update this line when a phase is finished.
+**Current state:** phases 1 (setup, schema, row level security, login, seed data), 2 (shop settings, barbers, hours, staff logins, availability), 3 (booking logic, online form, day view, walk-ins), 4 (AI receptionist, one-time codes, handover) and 5 (booking emails, manage links, waitlist, cancellation filler) are finished. 34 live conversations passed once on Claude Opus 5.6 before phase 5 gave the AI `join_waitlist`; they and the 2 new waitlist ones have not been run since. The cheaper models are untested. Phase 6 is next. Update this line when a phase is finished.
 
 ## Commands
 
@@ -57,12 +57,19 @@ Keep this table matching `package.json`. First-time setup is in [README.md](READ
 
 **Waitlist offers**
 - Check expiry in the database at the moment of claiming. Never rely on the scheduled job having run.
+- `advanceOffers` is the only thing that makes offers. It must stay safe to run several times at once.
+
+**Client emails**
+- A database trigger queues booking emails, so no screen can forget. The text is written when it is sent, in `src/services/outbox.ts`.
+- Never put anything a visitor typed, such as their name, in an email. Anyone can type someone else's address.
+- Only a link that was emailed (`by_email`) proves whose address it is. The link shown on screen after booking does not, so it can't change marketing.
 
 **Win-back**
 - Needs at least 3 completed visits, marketing consent, no future booking, and none sent in the last 30 days. Check all of these again when sending.
 - The AI only drafts. The owner approves every message before it is sent.
 
 **Messaging**
+- After a change that causes an email or frees a slot, call `workSoon(shopId)`. The scheduled job is the safety net.
 - Use the fake local provider until phase 7. Its inbox page shows one-time codes, so it must be impossible to open in production.
 
 **AI receptionist**

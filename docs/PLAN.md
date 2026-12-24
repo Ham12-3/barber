@@ -1,6 +1,6 @@
 # ChairFull: version 1 plan
 
-Status: **approved**. Written 24 December 2026. Phases 1 to 4 are built; phase 5 is next. All 34 live AI conversations passed on Claude Opus 5.6 on 24 December 2026, in one run.
+Status: **approved**. Written 24 December 2026. Phases 1 to 5 are built; phase 6 is next. 34 live AI conversations passed on Claude Opus 5.6 on 24 December 2026, in one run, before phase 5 added the waitlist tool. They have not been run since.
 
 ## 1. Decisions already made
 
@@ -58,7 +58,7 @@ Every table has `id`, `shop_id` and `created_at` unless noted. Foreign keys incl
 | `client_channels` | client_id, kind, address, verified_at | Holds verified WhatsApp numbers in phase 7 |
 | `bookings` | client_id, barber_id, service_id, starts_at, ends_at, status, price_pence, name_on_booking, source, credited_to, conversation_id, slot_offer_id, winback_message_id, finished_at, request_key, marketing_requested | Client is optional, for walk-ins |
 | `busy_periods` | barber_id, during, kind, booking_id, slot_offer_id, time_off_id | **Double-booking guard**, see below |
-| `booking_links` | booking_id, token_hash, expires_at | Opens one booking only |
+| `booking_links` | booking_id, token_hash, by_email, expires_at | Opens one booking only. `by_email` means the link proves the address |
 
 Booking statuses: `confirmed`, `completed`, `no_show`, `cancelled`.
 
@@ -85,8 +85,9 @@ This also stops a booking landing on a held slot or on time off. Opening hours a
 
 | Table | Main columns | Notes |
 |---|---|---|
-| `waitlist_entries` | client_id, service_id, barber_id, weekdays, earliest_time, latest_time, from_date, to_date, status | Barber is optional |
-| `slot_offers` | waitlist_entry_id, barber_id, starts_at, ends_at, token_hash, expires_at, round, status, freed_by_booking_id | One open offer per slot and per person |
+| `waitlist_entries` | client_id, name, token_hash, service_id, barber_id, weekdays, earliest_time, latest_time, from_date, to_date, status | Barber is optional |
+| `freed_slots` | barber_id, starts_at, ends_at, booking_id, done_at | Time given back by a cancelled or moved booking, still to be offered |
+| `slot_offers` | waitlist_entry_id, barber_id, starts_at, ends_at, price_pence, token_hash, expires_at, round, status, freed_by_booking_id, freed_slot_id | One open offer per slot and per person |
 | `winback_messages` | client_id, draft, final_text, status, approved_by, sent_at, link_token_hash | The 30-day limit is a database constraint as well as a check when sending |
 | `consent_records` | client_id, purpose, granted, wording, source | Add-only history |
 | `marketing_suppressions` | email_hash | Keeps an opt-out after a client is deleted |
@@ -95,7 +96,7 @@ This also stops a booking landing on a held slot or on time off. Opening hours a
 
 | Table | Main columns | Notes |
 |---|---|---|
-| `outbound_messages` | channel, kind, to_address, body, send_after, status, attempts, dedupe_key | The dedupe key stops repeat sends |
+| `outbound_messages` | channel, kind, to_address, body, booking_id, slot_offer_id, waitlist_entry_id, send_after, status, attempts, dedupe_key | The dedupe key stops repeat sends. Client emails keep no text here |
 | `webhook_events` | provider, event_id, received_at, processed_at | Unique, so repeats do nothing |
 | `usage_records` | kind, model, units, cost_micros, currency, conversation_id | Millionths of a currency unit; rounded only on screen |
 | `rate_limits` | key_hash, window_start, count | Counted separately for each shop |
@@ -130,11 +131,11 @@ Moving and cancelling work the same way, and also need a verified client.
 - Pressing the button twice books once. If the price changed after the client saw it, nothing is booked until they agree to the new one.
 - Online limits are 3 upcoming bookings per email, 6 attempts an hour per email and 20 an hour per network address. All give the same message. Someone could still learn that an email has 3 upcoming bookings by being refused, which is the price of having the cap.
 - Using an existing client's email never changes that client's record. If the marketing box was ticked, the booking notes it as a request only. See "Chat" for when it becomes consent.
-- After booking, the client sees a private page showing that booking. It is read-only until phase 5 adds emails and changes by link.
+- After booking, the client sees a private page showing that booking. See "Emails and booking links" for changing it.
 - Staff can book at short notice and any distance ahead, but inside working hours. Walk-ins start now and may be outside hours or in a break. Neither can overlap another booking or time off.
 - Marking a booking done early, or as a no-show, frees the rest of its time. Both can be undone unless someone else has taken it. Cancelling cannot be undone.
 - Barbers can add, move, mark and cancel bookings in their own chair only. They change bookings through database functions, never the table.
-- For phase 5: a job to clear out old `rate_limits` rows. For phase 7: confirm the host sets `x-forwarded-for` itself, because the address limit depends on it.
+- For phase 7: confirm the host sets `x-forwarded-for` itself, because the address limit depends on it.
 
 **Chat** (built in phase 4)
 - The page greets first with fixed text saying it is an AI assistant. The exact booking details, and the "Yes" button, come from the database, not from the AI's words.
@@ -144,16 +145,29 @@ Moving and cancelling work the same way, and also need a verified client.
 - The chat stays open to that browser for 7 days through a private cookie. Limits are 45 messages an hour per chat and 90 per network address.
 - Handover comes from the AI or an "Ask for a person" button. The owner gets an email with a link and none of the client's words, at most 10 an hour. Replies show in the chat only, so for now the client has to keep the page or come back to it.
 - Without an API key, or with the budget spent, `/s/[shopSlug]` goes to the booking form. Chats with a person carry on.
-- `join_waitlist` moved to phase 5. Until offers exist, the AI would be making a promise the app can't keep.
-- The booking details in chat do not ask about marketing. A tick on the form stays a request even after a code is entered, because someone else may have ticked it. Phase 5 emails will offer the choice to the address itself.
-- For phase 5: retry unsent messages, and delete chats older than `chat_retention_days`. For phase 6: let the owner change the 2-hour limit for moving and cancelling.
+- `join_waitlist` was added in phase 5, once there were offers to send.
+- The booking details in chat do not ask about marketing. A tick on the form stays a request even after a code is entered, because someone else may have ticked it. The booking email leads to a page where the address itself can say yes.
+- For phase 6: let the owner change the 2-hour limit for moving and cancelling.
 
 **One-time codes** (built in phase 4)
 - The reply is always "If that email matches a client, a code is on its way". The lookup and sending happen after the reply, so response time gives nothing away.
 - The code goes into a separate form and never reaches the AI. It is not kept in `outbound_messages` either, because that would store it in plain text.
 - Only the newest code works. Limits are 3 codes an hour per email, 5 per chat and 15 per network address. A right code lasts 30 minutes.
 
-**Cancellation filler**
+**Emails and booking links** (built in phase 5)
+- A database trigger queues each confirmation, change, cancellation and reminder in the same transaction as the booking change. A new change drops anything not yet sent.
+- The text is written at the moment of sending, from the booking as it is then. An email that is out of date by then is not sent. Failed sends are tried 8 times over about two hours.
+- Reminders go 24 hours before. A booking made less than a day ahead gets only its confirmation.
+- Emails never include the name typed on the form, because anyone could use it to send a stranger a message of their choice.
+- `/b/[token]` can move or cancel that one booking until the shop's limit, 2 hours before by default. Opening it changes nothing. Each booking can be changed 10 times an hour.
+- The page asks about marketing only when opened from the email, because that proves the address. It is a choice on a page rather than a request in the email, since asking for consent by email can itself count as marketing.
+- For phase 6: the `/unsubscribe` page, with the first marketing messages. For phase 7: private links appear in web addresses, so check what the host's request logs keep.
+
+**Cancellation filler** (built in phase 5)
+- Clients join from the booking form or the chat, up to 3 places per email. They leave through an emailed link at `/waiting/[token]`. Owners see everyone waiting at `/waitlist`.
+- A trigger notes the time freed by a cancelled or moved booking. Time freed in other ways, such as removing time off or extending hours, goes on public sale but is not offered.
+- The longest wait goes first. Whoever gave up the slot, anyone already booked then, and anyone holding another offer are skipped.
+- An offer keeps the price it was made at. Adding time off withdraws it.
 - Offers go out between 08:00 and 21:00: 30 minutes long, 15 if the slot is under 24 hours away, 10 if under 4 hours, none under 1 hour.
 - A cancellation outside those hours stays on public sale and is offered at 08:00 if still free.
 - Claiming needs a button press. The claim checks the expiry time in the database, so a late job cannot let an expired claim through.
@@ -171,9 +185,11 @@ src/
     s/[shopSlug]/          public chat (with its own chat/ route), booking form
     b/[token]/             manage a booking
     offer/[token]/         claim a waitlist offer
+    waiting/[token]/       leave the waitlist
     unsubscribe/[token]/
     (staff)/today/         barber day view
     (staff)/inbox/         chats that need a person
+    (staff)/waitlist/      who is waiting and what is on offer
     (staff)/dashboard/     owner results, win-back, settings
     dev/inbox/             fake messages, disabled in production
     api/jobs/tick/  api/webhooks/whatsapp/
@@ -205,7 +221,7 @@ CLAUDE.md
 | Rate limits | A Postgres table | Avoids adding Redis |
 | AI model | Start on Claude Opus 5.6, set by environment variable | See section 8 |
 
-**Scheduled jobs.** One route handles expired offers, reminders, message retries and data clean-up. Vercel Pro includes per-minute cron jobs, with only normal function usage charged. Vercel now calls Cron Jobs a legacy feature that will move to its Schedules product, which is in beta. Because our work sits behind one web address, switching to Schedules or Supabase Cron is a small change.
+**Scheduled jobs.** The same work also runs straight after each change, so nobody waits for the next minute. One route handles expired offers, reminders, message retries and data clean-up. Vercel Pro includes per-minute cron jobs, with only normal function usage charged. Vercel now calls Cron Jobs a legacy feature that will move to its Schedules product, which is in beta. Because our work sits behind one web address, switching to Schedules or Supabase Cron is a small change.
 
 ## 7. Phases
 
@@ -274,7 +290,7 @@ Example: 1,600 replies, 400 confirmations or reminders and 20 win-backs cost abo
 
 ## 10. What I need from you
 
-- **Now:** the go-ahead for phase 5.
+- **Now:** the go-ahead for phase 6.
 - **Before launch:** Claude Opus 5.6 needs Anthropic to keep chats for 30 days, so the privacy notice must say so.
 - **Phase 7:** Vercel, Supabase and Resend accounts, a domain name and, for WhatsApp, a Meta business account and phone number.
 

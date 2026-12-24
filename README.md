@@ -2,7 +2,7 @@
 
 An AI front desk for UK barber shops. See the [plan](docs/PLAN.md) for the design and [CLAUDE.md](CLAUDE.md) for the rules and commands.
 
-**Working so far (phases 1 to 4):** the AI receptionist, one-time codes, handover to the owner's inbox, online booking, the barber's day view, walk-ins and phone bookings, staff login and invitations, and shop settings. No emails are really sent to clients yet.
+**Working so far (phases 1 to 5):** the AI receptionist, one-time codes, handover to the owner's inbox, online booking, booking emails with a link to move or cancel, the waitlist, offering cancelled times to it, the barber's day view, walk-ins and phone bookings, staff login and invitations, and shop settings. No emails are really sent to clients yet.
 
 Clients of the sample shop chat and book at <http://localhost:3000/s/northgate-barbers>.
 
@@ -26,7 +26,11 @@ Then open <http://localhost:3000>.
 
 Without an API key, clients get the booking form. To get the chat, put a key from the [Claude Console](https://platform.claude.com) on the `ANTHROPIC_API_KEY` line of `.env.local`, then restart `pnpm dev`. Chats are charged to that key, up to £30 a month for each shop. `AI_MODEL` picks the model.
 
-One-time codes and emails to the owner are not really sent. Read them at <http://localhost:3000/dev/inbox>, which only exists under `pnpm dev`.
+### Read the emails
+
+Emails to clients and the owner, and one-time codes, are not really sent. Read them at <http://localhost:3000/dev/inbox>, which only exists under `pnpm dev`.
+
+Reminders and waitlist offers are sent by a scheduled job. Under `pnpm dev` the app runs it every 15 seconds. When hosted, Vercel Cron calls `/api/jobs/tick` every minute with `CRON_SECRET`. If your `.env.local` is older than this setting, copy the `CRON_SECRET` line from `.env.example`.
 
 ### Sample logins
 
@@ -49,4 +53,4 @@ pnpm test:e2e
 
 `pnpm check` runs type checks, linting, unit tests and database tests. The second command downloads the test browser and is only needed once. The browser tests use a stand-in for the AI, so they are free.
 
-`pnpm test:conversations` holds 34 conversations with the real AI. It needs a key and costs a few dollars each time. What was said, and the cost, is saved in `.live-ai`, which git ignores.
+`pnpm test:conversations` holds 36 conversations with the real AI. It needs a key and costs a few dollars each time. What was said, and the cost, is saved in `.live-ai`, which git ignores.
