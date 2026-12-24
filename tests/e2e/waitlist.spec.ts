@@ -56,6 +56,7 @@ test("a client moves and cancels from the emailed link", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Jo", exact: true })).toHaveAttribute("aria-current", "true");
   await expectAccessible(page);
   await page.getByRole("link", { name: formatDate(londonInstant(tomorrow, 720)) }).click();
+  await expect(page.getByRole("heading", { name: formatDate(londonInstant(tomorrow, 720)) })).toBeVisible();
   await page.getByRole("link", { name: /^14:00/ }).click();
   await expect(page.getByRole("heading", { name: "Check and move" })).toBeVisible();
   await expectAccessible(page);

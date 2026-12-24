@@ -14,7 +14,7 @@ import {
   findWaitlistEntry, joinWaitlist, leaveWaitlist, listWaitlist, removeFromWaitlist, type JoinWaitlist,
 } from "@/services/waitlist";
 import { browser, call, createOpenShop, later, now, outbox, say, scripted } from "./chat-helpers";
-import { admin, at, bookingRow, type TestShop } from "./fixtures";
+import { admin, at, bookingRow, someoneIsWaiting, type TestShop } from "./fixtures";
 
 vi.mock("@/messaging", async () => (await import("./chat-helpers")).fakeMessaging);
 
@@ -365,6 +365,39 @@ describe("claiming an offer", () => {
     expect(late).toEqual({ ok: false, error: "gone" });
     expect(claimed).toMatchObject({ ok: true });
     expect(await bookings()).toMatchObject([{ name_on_booking: "Name b" }]);
+  });
+
+  it("does not get stuck when someone leaves the waitlist while claiming", async () => {
+    await join("alex");
+    await free();
+    const link = await offerLink("alex");
+    const [entry] = await entries();
+    let claiming: ReturnType<typeof claimOffer> | undefined;
+    await admin.begin(async (tx) => {
+      // The same steps, in the same order, as leaving.
+      await tx`update app.waitlist_entries set status = 'left' where id = ${entry!.id}`;
+      claiming = claimOffer(link, later(1));
+      claiming.catch(() => {});
+      await someoneIsWaiting();
+      await tx`update app.slot_offers set status = 'declined' where waitlist_entry_id = ${entry!.id} and status = 'open'`;
+    });
+    expect(await claiming).toEqual({ ok: false, error: "gone" });
+    expect(await bookings()).toHaveLength(0);
+  });
+
+  it("makes no offer to someone who leaves just as it is being made", async () => {
+    await join("alex");
+    await free();
+    const [entry] = await entries();
+    let offering: Promise<void> | undefined;
+    await admin.begin(async (tx) => {
+      await tx`update app.waitlist_entries set status = 'left' where id = ${entry!.id}`;
+      offering = run();
+      offering.catch(() => {});
+      await Promise.race([someoneIsWaiting(), offering]);
+    });
+    await offering;
+    expect((await offers()).filter((offer) => offer.status === "open")).toHaveLength(0);
   });
 
   it("refuses a made-up link", async () => {

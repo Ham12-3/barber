@@ -18,9 +18,17 @@ import { hashToken } from "./secrets";
 
 type Freed = { id: string; barber_id: string; starts_at: Date; ends_at: Date; booking_id: string };
 
+/**
+ * Locks are always taken in this order: the shop's offers, the barber, the
+ * waitlist entry, then the offer. Any other order could deadlock.
+ */
+const oneAtATime = (tx: TransactionSql, shopId: string) =>
+  tx`select pg_advisory_xact_lock(hashtextextended(${`offers:${shopId}`}, 0))`;
+
 /** Ends offers that have run out, then makes the next offer for each freed slot. */
 export async function advanceOffers(shopId: string, now: Date): Promise<void> {
   const waiting = await asJob(shopId, async (tx) => {
+    await oneAtATime(tx, shopId);
     await tx`update app.slot_offers set status = 'expired' where status = 'open' and expires_at <= ${now}`;
     return tx<{ id: string }[]>`
       select id from app.freed_slots where done_at is null order by starts_at, created_at limit 200`;
@@ -38,7 +46,7 @@ export async function advanceOffers(shopId: string, now: Date): Promise<void> {
 async function advance(tx: TransactionSql, shopId: string, freedId: string, now: Date): Promise<void> {
   // One at a time for each shop, so nobody gets two offers at once. The barber
   // is locked as for any booking, so the slot cannot go while we look.
-  await tx`select pg_advisory_xact_lock(hashtextextended(${`offers:${shopId}`}, 0))`;
+  await oneAtATime(tx, shopId);
   const [freed] = await tx<Freed[]>`
     select id, barber_id, starts_at, ends_at, booking_id from app.freed_slots
     where id = ${freedId} and done_at is null for update`;
@@ -91,6 +99,10 @@ async function advance(tx: TransactionSql, shopId: string, freedId: string, now:
     const slot = bestSlot(slots, freed, person, now);
     const minutes = slot && offerMinutes(slot.starts_at, now, person.offer_minutes);
     if (!slot || !minutes) continue;
+    // They may have left the list a moment ago.
+    const [still] = await tx`
+      select 1 from app.waitlist_entries where id = ${person.id} and status = 'waiting' for update`;
+    if (!still) continue;
 
     const id = randomUUID();
     await tx`insert into app.slot_offers ${tx({
@@ -171,10 +183,11 @@ export async function claimOffer(
   const { shopId, hash } = shop;
   try {
     return await asVisitor(shopId, async (tx) => {
-      const [offer] = await tx<{ id: string; barber_id: string }[]>`
-        select id, barber_id from app.slot_offers where token_hash = ${hash}`;
+      const [offer] = await tx<{ id: string; barber_id: string; waitlist_entry_id: string }[]>`
+        select id, barber_id, waitlist_entry_id from app.slot_offers where token_hash = ${hash}`;
       if (!offer) return { ok: false, error: "not_found" };
       await tx`select 1 from app.barbers where id = ${offer.barber_id} for update`;
+      await tx`select 1 from app.waitlist_entries where id = ${offer.waitlist_entry_id} for update`;
       const [won] = await tx<{
         waitlist_entry_id: string; starts_at: Date; ends_at: Date; price_pence: number;
       }[]>`

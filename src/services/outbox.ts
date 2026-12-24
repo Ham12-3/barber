@@ -38,23 +38,26 @@ export async function deliverDue(shopId: string, now: Date): Promise<number> {
  */
 export async function deliver(shopId: string, messageIds: string[], now = new Date()): Promise<void> {
   for (const id of messageIds) {
-    const message = await asJob(shopId, async (tx) => {
-      const [row] = await tx<Queued[]>`
-        update app.outbound_messages
-        set status = 'sending', attempts = attempts + 1, send_after = ${after(now, STUCK_MINUTES)}
-        where id = ${id} and channel = 'email' and attempts < ${MOST_ATTEMPTS}
-          and (status = 'queued' or (status = 'sending' and send_after <= ${now}))
-        returning kind, to_address, subject, body, attempts, booking_id, slot_offer_id, waitlist_entry_id`;
-      if (!row) return null;
-      const email = row.body ? { subject: row.subject, body: row.body } : await write(tx, row, now);
-      // Out of date by now, such as a reminder for a booking just cancelled.
-      if (!email) await tx`update app.outbound_messages set status = 'cancelled' where id = ${id}`;
-      return email && { ...email, to: row.to_address, attempts: row.attempts };
-    });
+    const [message] = await asJob(shopId, (tx) => tx<Queued[]>`
+      update app.outbound_messages
+      set status = 'sending', attempts = attempts + 1, send_after = ${after(now, STUCK_MINUTES)}
+      where id = ${id} and channel = 'email' and attempts < ${MOST_ATTEMPTS}
+        and (status = 'queued' or (status = 'sending' and send_after <= ${now}))
+      returning kind, to_address, subject, body, attempts, booking_id, slot_offer_id, waitlist_entry_id`);
     if (!message) continue;
     try {
-      const { to, subject, body } = message;
-      const providerId = await messenger().send({ shopId, channel: "email", to, subject, body });
+      // A transaction of its own. Holding the message's row while reading the
+      // booking could deadlock with someone changing that booking.
+      const email = message.body
+        ? { subject: message.subject, body: message.body } : await asJob(shopId, (tx) => write(tx, message, now));
+      if (!email) {
+        // Out of date by now, such as a reminder for a booking just cancelled.
+        await asJob(shopId, (tx) => tx`update app.outbound_messages set status = 'cancelled' where id = ${id}`);
+        continue;
+      }
+      const providerId = await messenger().send({
+        shopId, channel: "email", to: message.to_address, subject: email.subject, body: email.body,
+      });
       await asJob(shopId, (tx) => tx`
         update app.outbound_messages set status = 'sent', sent_at = ${now}, provider_message_id = ${providerId}
         where id = ${id}`);

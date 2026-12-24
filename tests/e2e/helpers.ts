@@ -21,7 +21,13 @@ export async function signIn(page: Page, email: string, secret = password) {
 }
 
 export async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  const check = () => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  let { violations } = await check();
+  if (violations.some((item) => item.id === "document-title")) {
+    // Next.js swaps the title a moment after the page. One that never comes still fails.
+    await expect(page).toHaveTitle(/\S/);
+    ({ violations } = await check());
+  }
   expect(violations.map((item) => `${item.id}: ${item.nodes.map((node) => node.target).join(", ")}`)).toEqual([]);
 }
 
@@ -61,7 +67,8 @@ export async function createEmptyShop() {
     },
     async remove() {
       const users = await sql<{ user_id: string }[]>`select user_id from app.shop_members where shop_id = ${id}`;
-      await sql`delete from app.shops where id = ${id}`;
+      // Emails may still be going out for this shop. The app itself never deletes one.
+      await expect(async () => { await sql`delete from app.shops where id = ${id}`; }).toPass({ timeout: 10_000 });
       await sql`delete from auth.users where id in ${sql(users.map((user) => user.user_id))}`;
       await sql.end();
     },

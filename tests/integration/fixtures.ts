@@ -120,6 +120,18 @@ export async function shopTables(): Promise<string[]> {
   return rows.map((row) => row.name);
 }
 
+/** Waits until another connection is held up by a lock, so a test can meet it halfway. */
+export async function someoneIsWaiting() {
+  for (let look = 0; look < 100; look += 1) {
+    const rows = await admin`
+      select 1 from pg_stat_activity
+      where wait_event_type = 'Lock' and usename = 'app_login' and datname = current_database()`;
+    if (rows.length > 0) return;
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  throw new Error("Nobody was held up");
+}
+
 /** The Postgres error a query fails with, or null if it works. */
 export async function failure(work: () => Promise<unknown>): Promise<{ code: string; constraint: string } | null> {
   try {

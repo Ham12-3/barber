@@ -7,7 +7,7 @@ import { bookOnline, type OnlineBooking } from "@/services/bookings";
 import { deliverDue } from "@/services/outbox";
 import { markBooking, moveBooking } from "@/services/staff-bookings";
 import { createOpenShop, later as after, outbox } from "./chat-helpers";
-import { admin, at, bookingRow, DENIED, failure, type TestShop } from "./fixtures";
+import { admin, at, bookingRow, DENIED, failure, someoneIsWaiting, type TestShop } from "./fixtures";
 
 vi.mock("@/messaging", async () => (await import("./chat-helpers")).fakeMessaging);
 
@@ -172,6 +172,34 @@ describe("booking emails", () => {
     expect(outbox.sent).toHaveLength(0);
     await deliverDue(shop.id, later(10));
     expect(outbox.sent).toHaveLength(1);
+  });
+
+  it("does not get stuck when a booking is cancelled while its email is being written", async () => {
+    await book("10:00");
+    const { id } = await booking();
+    let sending = Promise.resolve(0);
+    await admin.begin(async (tx) => {
+      // The same steps, in the same order, as a client cancelling.
+      await tx`select 1 from app.bookings where id = ${id} for update`;
+      sending = deliverDue(shop.id, now);
+      sending.catch(() => {});
+      await someoneIsWaiting();
+      await tx`update app.bookings set status = 'cancelled', cancelled_at = now(), cancelled_by = 'client' where id = ${id}`;
+    });
+    await sending;
+    await deliverDue(shop.id, now);
+    expect(subjects().at(-1)).toMatch(/^Cancelled: /);
+  });
+
+  it("does not let one email that can't be written hold up the rest", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await admin`insert into app.outbound_messages ${admin({
+      shop_id: shop.id, kind: "nonsense", to_address: EMAIL, dedupe_key: "nonsense", send_after: new Date("2020-01-01T00:00:00Z"),
+    })}`;
+    await book("10:00");
+    await deliverDue(shop.id, now);
+    expect(subjects()).toEqual([expect.stringMatching(/^Booked: /)]);
+    vi.restoreAllMocks();
   });
 
   it("never lets a barber see the address, even for their own booking", async () => {
