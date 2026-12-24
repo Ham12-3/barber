@@ -1,13 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { failed, invalid, type FormState } from "@/core/form-state";
 import { formatPence } from "@/core/money";
 import { slotHref } from "@/core/slot-query";
 import { formatDate, formatTime, londonDate } from "@/core/time";
 import { bookOnline } from "@/services/bookings";
+import { visitorAddress } from "../address";
 import { requireShop } from "../shop";
 import { bookingForm, marketingWording } from "./forms";
 
@@ -45,9 +45,4 @@ export async function submitBooking(slug: string, _: FormState, form: FormData):
       };
     }
   }
-}
-
-/** Set by the hosting platform, which replaces anything the visitor sends. */
-async function visitorAddress(): Promise<string> {
-  return (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 }

@@ -2,6 +2,7 @@ import { signOut } from "@/auth/actions";
 import { requireStaff } from "@/auth/session";
 import { OwnerNav } from "@/components/owner-nav";
 import { Button } from "@/components/ui/button";
+import { countWaiting } from "@/services/inbox";
 
 export default async function StaffLayout({ children }: LayoutProps<"/">) {
   const staff = await requireStaff();
@@ -18,7 +19,7 @@ export default async function StaffLayout({ children }: LayoutProps<"/">) {
           <Button type="submit" variant="outline">Sign out</Button>
         </form>
       </header>
-      {staff.role === "owner" && <OwnerNav />}
+      {staff.role === "owner" && <OwnerNav waiting={await countWaiting(staff)} />}
       {children}
     </div>
   );
