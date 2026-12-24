@@ -1,6 +1,9 @@
 import "server-only";
-import type { TransactionSql } from "postgres";
-import type { BusyPeriod, CalendarPort, DiaryEntry } from "./port";
+import { PostgresError, type TransactionSql } from "postgres";
+import type { BusyPeriod, CalendarPort, DiaryEntry, MoveAnswer, StatusAnswer } from "./port";
+
+/** Postgres refused because the time is already taken, held or off. */
+export const isClash = (error: unknown) => error instanceof PostgresError && error.code === "23P01";
 
 /** Our own database as the diary, limited to what this transaction may see. */
 export function ownDiary(tx: TransactionSql): CalendarPort {
@@ -21,6 +24,21 @@ export function ownDiary(tx: TransactionSql): CalendarPort {
         where barber_id in ${tx(barberIds)} and status <> 'cancelled' and ends_at > ${from}
           ${to ? tx`and starts_at < ${to}` : tx``}
         order by starts_at`;
+    },
+    async add(booking) {
+      const [row] = await tx<{ id: string }[]>`insert into app.bookings ${tx(booking)} returning id`;
+      if (!row) throw new Error("The new booking was not saved");
+      return row.id;
+    },
+    async move(bookingId, to) {
+      const [row] = await tx<{ answer: MoveAnswer }[]>`
+        select app.staff_move_booking(${bookingId}, ${to.barber_id}, ${to.starts_at}, ${to.ends_at}) as answer`;
+      return row?.answer ?? "not_found";
+    },
+    async setStatus(bookingId, status, now) {
+      const [row] = await tx<{ answer: StatusAnswer }[]>`
+        select app.staff_set_booking_status(${bookingId}, ${status}, ${now}) as answer`;
+      return row?.answer ?? "not_found";
     },
   };
 }

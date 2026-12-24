@@ -1,7 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { PostgresError } from "postgres";
-import { ownDiary } from "@/calendar/own-diary";
+import { isClash, ownDiary } from "@/calendar/own-diary";
 import type { DiaryEntry } from "@/calendar/port";
 import { addDays, londonDate, londonInstant } from "@/core/time";
 import { asStaff } from "@/db/context";
@@ -93,7 +92,7 @@ async function add(staff: StaffScope, barberId: string | null, input: TimeOffInp
     return { ok: true };
   } catch (error) {
     // Postgres itself refuses time off over a booking, so this cannot be raced.
-    if (!(error instanceof PostgresError) || error.code !== "23P01") throw error;
+    if (!isClash(error)) throw error;
     const bookings = await asStaff(staff.user_id, (tx) => ownDiary(tx).bookingsBetween(barbers, starts, ends));
     return { ok: false, error: "has_bookings", bookings };
   }
