@@ -4,6 +4,7 @@ import { hasPossibleDay, type Wanted } from "@/core/waitlist";
 import { addDays, clockOf, londonDate, minutesOf } from "@/core/time";
 import { asStaff, asVisitor, beforeShop } from "@/db/context";
 import { auditStaff } from "./audit";
+import { contactKey, findOrAddClient, lockContact, type Contact } from "./contact";
 import { linkToken } from "./links";
 import { allowAttempt } from "./rate-limit";
 import type { Result } from "./result";
@@ -14,19 +15,17 @@ import type { StaffScope } from "./shop";
 
 const MOST_WAITING = 3;
 
-export type JoinWaitlist = {
+export type JoinWaitlist = Contact & {
   serviceId: string;
   /** Null for any barber. */
   barberId: string | null;
   wanted: Wanted;
   name: string;
-  /** Trimmed and in lower case. */
-  email: string;
   address: string;
 };
 
 /**
- * Adds someone to the waitlist and emails them a way to leave. As with booking,
+ * Adds someone to the waitlist and sends them a way to leave. As with booking,
  * nobody has proved the email is theirs, so nothing is said about it and an
  * existing client's record is left alone.
  */
@@ -35,13 +34,13 @@ export async function joinWaitlist(
 ): Promise<Result<object, "refused" | "not_offered" | "bad_dates">> {
   const allowed = await allowAttempt(shopId, [
     { purpose: "waitlist-address", who: input.address, most: 20 },
-    { purpose: "waitlist-email", who: input.email, most: 6 },
+    { purpose: "waitlist-email", who: contactKey(input), most: 6 },
   ], 60, now);
   if (!allowed) return { ok: false, error: "refused" };
 
   return asVisitor(shopId, async (tx) => {
-    // One change at a time for each email, so the limit below cannot be raced.
-    await tx`select pg_advisory_xact_lock(hashtextextended(${`${shopId}:${input.email}`}, 0))`;
+    // One change at a time for each person, so the limit below cannot be raced.
+    await lockContact(tx, shopId, input);
     const [offered] = await tx<{ window_days: number }[]>`
       select shop.booking_window_days as window_days
       from app.barber_services bs
@@ -57,12 +56,7 @@ export async function joinWaitlist(
     if (from < today || to < from || to > addDays(today, offered.window_days)
       || latest <= earliest || !hasPossibleDay(input.wanted)) return { ok: false, error: "bad_dates" };
 
-    const [added] = await tx<{ id: string }[]>`
-      insert into app.clients (shop_id, name, email) values (${shopId}, ${input.name}, ${input.email})
-      on conflict (shop_id, email) do nothing returning id`;
-    const [client] = added ? [added] : await tx<{ id: string }[]>`
-      select id from app.clients where email = ${input.email}`;
-    if (!client) throw new Error("The client was not saved");
+    const client = await findOrAddClient(tx, shopId, input, input.name, now);
 
     const row = {
       service_id: input.serviceId, barber_id: input.barberId, weekdays: [...new Set(weekdays)].sort(),
@@ -90,8 +84,10 @@ export async function joinWaitlist(
               ${row.service_id}, ${row.barber_id}, ${row.weekdays}::smallint[],
               ${row.earliest_time}, ${row.latest_time}, ${row.from_date}, ${row.to_date}, ${now})`;
     await tx`
-      insert into app.outbound_messages (shop_id, kind, client_id, waitlist_entry_id, to_address, send_after, dedupe_key)
-      values (${shopId}, 'waitlist_joined', ${client.id}, ${id}, ${input.email}, ${now}, ${`waitlist_joined:${id}`})`;
+      insert into app.outbound_messages
+        (shop_id, channel, kind, client_id, waitlist_entry_id, to_address, send_after, dedupe_key)
+      select ${shopId}, via, 'waitlist_joined', ${client.id}, ${id}, address, ${now}, ${`waitlist_joined:${id}`}
+      from app.client_address(${client.id}) where address is not null`;
     await tx`
       insert into app.audit_log (shop_id, actor_type, action, target_type, target_id)
       values (${shopId}, ${by}, 'waitlist.joined', 'waitlist_entry', ${id})`;

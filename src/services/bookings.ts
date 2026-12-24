@@ -5,6 +5,7 @@ import type { Slot } from "@/core/availability";
 import { londonDate } from "@/core/time";
 import { asVisitor } from "@/db/context";
 import { availabilityIn, findAvailability } from "./availability";
+import { contactKey, findOrAddClient, lockContact, type Contact } from "./contact";
 import { LINK_DAYS_AFTER } from "./links";
 import { allowAttempt } from "./rate-limit";
 import type { Result } from "./result";
@@ -19,15 +20,13 @@ const MOST_UPCOMING = 3;
 const HOURLY_PER_ADDRESS = 20;
 const HOURLY_PER_EMAIL = 6;
 
-export type OnlineBooking = {
+export type OnlineBooking = Contact & {
   serviceId: string;
   barberId: string;
   startsAt: Date;
   /** What the client was shown. Used only to refuse if it has changed. */
   shownPence: number;
   name: string;
-  /** Trimmed and in lower case. */
-  email: string;
   /** The exact marketing wording, if the box was ticked. */
   marketingWording: string | null;
   /** Made up by the form, so pressing the button twice books once. */
@@ -52,7 +51,7 @@ export async function bookOnline(
 ): Promise<{ ok: true; token: string } | Problem> {
   const allowed = await allowAttempt(shopId, [
     { purpose: "book-address", who: input.address, most: HOURLY_PER_ADDRESS },
-    { purpose: "book-email", who: input.email, most: HOURLY_PER_EMAIL },
+    { purpose: "book-email", who: contactKey(input), most: HOURLY_PER_EMAIL },
   ], 60, now);
   if (!allowed) return { ok: false, error: "refused" };
 
@@ -75,10 +74,10 @@ export async function bookOnline(
   return result.error === "price_changed" ? result : { ok: false, error: result.error };
 }
 
-type RequestDetails = Pick<OnlineBooking, "formKey" | "serviceId" | "barberId" | "startsAt" | "email">;
+type RequestDetails = Contact & Pick<OnlineBooking, "formKey" | "serviceId" | "barberId" | "startsAt">;
 
 const requestDetails = (shopId: string, input: RequestDetails) =>
-  [shopId, input.formKey, input.serviceId, input.barberId, input.startsAt.toISOString(), input.email];
+  [shopId, input.formKey, input.serviceId, input.barberId, input.startsAt.toISOString(), contactKey(input)];
 
 /** The secret part of a booking's link. Worked out again when needed, never stored. */
 export const bookingToken = (shopId: string, input: RequestDetails) =>
@@ -88,9 +87,9 @@ async function book(
   tx: TransactionSql, shopId: string, input: OnlineBooking,
   { token, requestKey }: { token: string; requestKey: string }, now: Date,
 ) {
-  // One booking at a time for each email, so the limit below cannot be raced.
-  // Every booking locks the email first and the barber second.
-  await tx`select pg_advisory_xact_lock(hashtextextended(${`${shopId}:${input.email}`}, 0))`;
+  // One booking at a time for each person, so the limit below cannot be raced.
+  // Every booking locks the person first and the barber second.
+  await lockContact(tx, shopId, input);
   const [repeat] = await tx`select 1 from app.bookings where request_key = ${requestKey}`;
   if (repeat) return { ok: true } as const;
 
@@ -108,21 +107,16 @@ async function book(
     return { ok: false, error: "price_changed", pence: slot.price_pence } as const;
   }
 
-  // An existing client's record is left exactly as it is, and the visitor is
-  // told nothing about it. Nobody has proved they own the address.
-  const [added] = await tx<{ id: string }[]>`
-    insert into app.clients (shop_id, name, email) values (${shopId}, ${input.name}, ${input.email})
-    on conflict (shop_id, email) do nothing returning id`;
-  const [client] = added ? [added] : await tx<{ id: string }[]>`
-    select id from app.clients where email = ${input.email}`;
-  if (!client) throw new Error("The client was not saved");
+  // The visitor is told nothing about an existing client's record. On the web,
+  // nobody has proved they own the address.
+  const client = await findOrAddClient(tx, shopId, input, input.name, now);
   const [upcoming] = await tx<{ count: number }[]>`
     select count(*)::integer as count from app.bookings
     where client_id = ${client.id} and status = 'confirmed' and ends_at > ${now}`;
   if ((upcoming?.count ?? 0) >= MOST_UPCOMING) return { ok: false, error: "refused" } as const;
 
   // An opt-out outlives a deleted record. Only the address itself can undo it.
-  if (added && input.marketingWording && !(await hasOptedOut(tx, shopId, input.email))) {
+  if (client.added && input.email && input.marketingWording && !(await hasOptedOut(tx, shopId, input.email))) {
     await tx`
       insert into app.consent_records (shop_id, client_id, purpose, granted, wording, source)
       values (${shopId}, ${client.id}, 'marketing_email', true, ${input.marketingWording}, 'booking_form')`;

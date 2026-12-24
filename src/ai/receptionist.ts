@@ -4,17 +4,27 @@ import { env } from "@/env";
 import type { AiMessage, Reply, Turn } from "@/services/conversations";
 import { askWithinBudget, type AiRequest, type AskModel } from "./claude";
 import { systemPrompt, userMessage } from "./prompt";
-import { cancelBooking, createBooking, findMyBookings, rescheduleBooking } from "./tools/bookings";
+import { cancelBooking, createBooking, createWhatsAppBooking, findMyBookings, rescheduleBooking } from "./tools/bookings";
 import { handoverToHuman, requestVerification } from "./tools/people";
 import { checkAvailability, getShopInfo, listServices } from "./tools/shop";
 import type { ToolContext } from "./tools/tool";
-import { joinWaitlist } from "./tools/waitlist";
+import { joinWaitlist, joinWaitlistOnWhatsApp } from "./tools/waitlist";
 
-const TOOLS = [
-  getShopInfo, listServices, checkAvailability, createBooking, requestVerification,
-  findMyBookings, rescheduleBooking, cancelBooking, joinWaitlist, handoverToHuman,
-];
-export const definitions = TOOLS.map((tool) => tool.definition);
+const TOOLS = {
+  web: [
+    getShopInfo, listServices, checkAvailability, createBooking, requestVerification,
+    findMyBookings, rescheduleBooking, cancelBooking, joinWaitlist, handoverToHuman,
+  ],
+  // The number they write from is their proof, so there are no codes or emails.
+  whatsapp: [
+    getShopInfo, listServices, checkAvailability, createWhatsAppBooking,
+    findMyBookings, rescheduleBooking, cancelBooking, joinWaitlistOnWhatsApp, handoverToHuman,
+  ],
+};
+type Channel = keyof typeof TOOLS;
+export const definitions = TOOLS.web.map((tool) => tool.definition);
+export const whatsappDefinitions = TOOLS.whatsapp.map((tool) => tool.definition);
+const channelOf = (context: ToolContext): Channel => (context.whatsappUser ? "whatsapp" : "web");
 
 /** Includes the model's thinking, so it must be well above a short reply. */
 const MAX_TOKENS = 4000;
@@ -48,7 +58,7 @@ export async function answer(ask: AskModel, turn: Turn, text: string, context: T
     const timeout = Math.floor(TURN_MS - (performance.now() - started));
     if (timeout < 3000) return stop(TROUBLE);
     const answered = await askWithinBudget(
-      ask, context, buildRequest(context.shop.name, [...turn.history, ...messages]), { timeout, now: context.now },
+      ask, context, buildRequest(channelOf(context), context.shop.name, [...turn.history, ...messages]), { timeout, now: context.now },
     );
     if (!answered.ok) return stop(TROUBLE);
     const { message } = answered;
@@ -83,16 +93,16 @@ export async function answer(ask: AskModel, turn: Turn, text: string, context: T
   return stop(TROUBLE);
 }
 
-function buildRequest(shopName: string, messages: AiMessage[]): AiRequest {
+function buildRequest(channel: Channel, shopName: string, messages: AiMessage[]): AiRequest {
   return {
     model: env.AI_MODEL,
     max_tokens: MAX_TOKENS,
     output_config: { effort: "low" },
     // One marker keeps the tools and rules cached for every chat in the shop.
     // The other moves along with this chat.
-    system: [{ type: "text", text: systemPrompt(shopName), cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: systemPrompt(shopName, channel), cache_control: { type: "ephemeral" } }],
     cache_control: { type: "ephemeral" },
-    tools: definitions,
+    tools: channel === "web" ? definitions : whatsappDefinitions,
     messages: messages as Anthropic.MessageParam[],
   };
 }
@@ -102,7 +112,7 @@ async function runTools(content: Anthropic.ContentBlock[], context: ToolContext)
   // One at a time and in order, because some change what the next may do.
   for (const block of content) {
     if (block.type !== "tool_use") continue;
-    const tool = TOOLS.find((item) => item.definition.name === block.name);
+    const tool = TOOLS[channelOf(context)].find((item) => item.definition.name === block.name);
     const result = context.handedOver ? { error: "The chat has been passed to a person. Nothing was done." }
       : tool ? await tool.run(block.input, context) : { error: "There is no such tool." };
     results.push({

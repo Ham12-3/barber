@@ -43,23 +43,35 @@ export default async function InboxChatPage({ params }: PageProps<"/inbox/[id]">
         <div className="flex flex-col gap-4">
           {chat.messages.map((message) => {
             if (!message.text) return null;
-            if (message.author === "system") return <Event key={message.id}>{message.text}</Event>;
+            if (message.author === "system") {
+              return <Event key={message.id}>{message.text}{message.undelivered && " (Not delivered)"}</Event>;
+            }
             const at = new Date(message.at);
             return (
               <Bubble key={message.id} mine={message.author === "staff"} from={`${from[message.author]}, ${formatTime(at)}`}>
                 {message.text}
+                {message.undelivered && <span className="mt-1 block text-sm font-semibold">Not delivered</span>}
               </Bubble>
             );
           })}
         </div>
       )}
       <section aria-label="Reply" className="mt-8 border-t pt-6">
-        <ActionForm action={sendReply.bind(null, chat.id)} submit="Send reply" resetOnSave large>
-          <TextAreaField name="text" label="Reply to the client" rows={3} maxLength={LONGEST_MESSAGE} required />
-        </ActionForm>
-        <p className="mt-3 text-sm text-muted-foreground">
-          {chat.waiting ? "They see it in the chat. No email is sent yet." : "Replying takes over the chat and turns the assistant off."}
-        </p>
+        {chat.can_reply ? (
+          <>
+            <ActionForm action={sendReply.bind(null, chat.id)} submit="Send reply" resetOnSave large>
+              <TextAreaField name="text" label="Reply to the client" rows={3} maxLength={LONGEST_MESSAGE} required />
+            </ActionForm>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {!chat.waiting ? "Replying takes over the chat and turns the assistant off."
+                : chat.channel === "whatsapp" ? "They get it on WhatsApp." : "They see it in the chat. No email is sent."}
+            </p>
+          </>
+        ) : (
+          <Notice strong>
+            WhatsApp only allows a reply within 24 hours of their last message. You&apos;ll need to call them, or wait for them to write again.
+          </Notice>
+        )}
         {chat.waiting && (
           <div className="mt-6">
             <ActionForm action={turnAssistantOn.bind(null, chat.id)} submit="Turn the assistant back on" variant="outline" />

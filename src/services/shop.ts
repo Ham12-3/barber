@@ -12,6 +12,17 @@ export type ShopSettings = {
   booking_notice_minutes: number;
   booking_window_days: number;
 };
+export type WhatsAppStatus = { number: string | null; cap_pence: number };
+
+/** Which number is connected. We set it up, because it decides who sees a message. */
+export async function getWhatsAppStatus(staff: StaffScope): Promise<WhatsAppStatus> {
+  const [row] = await asStaff(staff.user_id, (tx) => tx<WhatsAppStatus[]>`
+    select s.whatsapp_cap_pence as cap_pence, (
+      select display_number from app.whatsapp_numbers w where w.shop_id = s.id) as number
+    from app.shops s where s.id = ${staff.shop_id}`);
+  if (!row) throw new Error("The signed-in person's shop is missing");
+  return row;
+}
 
 export async function getShopSettings(staff: StaffScope): Promise<ShopSettings> {
   const [shop] = await asStaff(

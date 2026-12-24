@@ -35,7 +35,7 @@ function Chats({ chats }: { chats: InboxRow[] }) {
       {chats.map((chat) => (
         <RowLink
           key={chat.id} href={`/inbox/${chat.id}`} title={chat.name ?? "New visitor"}
-          detail={[chat.reason && `${HANDOVER_REASONS[chat.reason]}.`, `“${shorten(chat.last_text)}”`].filter(Boolean).join(" ")}
+          detail={[chat.channel === "whatsapp" && "WhatsApp.", chat.reason && `${HANDOVER_REASONS[chat.reason]}.`, `“${shorten(chat.last_text)}”`].filter(Boolean).join(" ")}
           aside={when(chat.last_message_at)}
         />
       ))}

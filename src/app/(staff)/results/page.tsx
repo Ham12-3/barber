@@ -45,12 +45,14 @@ export default async function ResultsPage({ searchParams }: PageProps<"/results"
         <Details rows={[
           ["Assistant", `${formatMicros(costs.ai_micros, "USD")} (stops at ${formatPence(costs.ai_cap_pence)})`],
           ["Emails sent", costs.emails],
+          ["WhatsApp messages sent", costs.whatsapp],
           ["Cost of messages", costs.messaging.length === 0
-            ? "Nothing charged" : costs.messaging.map((item) => formatMicros(item.micros, item.currency)).join(" and ")],
+            ? "Nothing charged"
+            : `${costs.messaging.map((item) => formatMicros(item.micros, item.currency)).join(" and ")} (WhatsApp stops at ${formatPence(costs.whatsapp_cap_pence)})`],
         ]} />
         <p className="mt-3 text-sm text-muted-foreground">
           The assistant is billed in US dollars. To be safe, we count each dollar as a pound towards the limit. One-time codes
-          aren&apos;t included in the emails.
+          aren&apos;t included in the emails. A WhatsApp message counts at Meta&apos;s full price until Meta says it was free.
         </p>
       </Section>
     </main>

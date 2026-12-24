@@ -45,6 +45,14 @@ export async function listShopIds(): Promise<string[]> {
   return rows.map((row) => row.id);
 }
 
+/** Which shop a WhatsApp number belongs to. Only for a webhook whose signature was checked. */
+export async function shopForWhatsAppNumber(phoneNumberId: string): Promise<string | null> {
+  const [row] = await run(
+    (tx) => tx<{ id: string | null }[]>`select app.shop_id_for_whatsapp_number(${phoneNumberId}) as id`,
+    "job_runner", "app.shop_id", "");
+  return row?.id ?? null;
+}
+
 async function run<T>(
   work: Work<T>,
   role: "authenticated" | "shop_visitor" | "job_runner",

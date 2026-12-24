@@ -52,8 +52,8 @@ export default async function StaffBookingPage({ params }: PageProps<"/bookings/
             {!started && (
               <p className="text-sm text-muted-foreground">
                 {booking.has_client
-                  ? "The client is emailed if you move or cancel this."
-                  : "There's no email for this client, so tell them yourself if you move or cancel this."}
+                  ? "The client gets a message if you move or cancel this."
+                  : "There's no way to message this client, so tell them yourself if you move or cancel this."}
               </p>
             )}
           </>

@@ -19,4 +19,7 @@ export const linkUrl = (purpose: keyof typeof pages, id: string) => `${env.APP_U
 export const winbackUrl = (shopSlug: string, id: string) =>
   `${env.APP_URL}/s/${shopSlug}/book?invite=${linkToken("winback-link", id)}`;
 
+/** Where an email app sends its own unsubscribe button, without opening a page. */
+export const oneClickUrl = (id: string) => `${env.APP_URL}/api/unsubscribe/${linkToken("unsubscribe-link", id)}`;
+
 export const LINK_DAYS_AFTER = 7;

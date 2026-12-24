@@ -36,6 +36,7 @@ export default async function ClientPage({ params }: PageProps<"/clients/[id]">)
       <PageHeading title={client.name} back={{ href: "/clients", label: "Clients" }} />
       <Details rows={[
         ["Email", <span key="email" className="break-all">{client.email ?? "None"}</span>],
+        ...(client.whatsapp ? [["WhatsApp", client.whatsapp.startsWith("+") ? client.whatsapp : "Number hidden"] satisfies [string, string]] : []),
         ["Visits", client.visits.length],
         ["Last visit", client.daysSince === null ? "Never" : daysAgo(client.daysSince)],
         ["Usually comes", client.gapDays === null ? "Too soon to say" : everyDays(client.gapDays)],

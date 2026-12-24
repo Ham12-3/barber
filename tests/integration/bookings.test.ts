@@ -33,12 +33,12 @@ afterEach(() => shop.remove());
 afterAll(async () => { await Promise.all([admin.end(), pool().end()]); });
 
 /** A different new client from a different address each time, unless told otherwise. */
-const request = (time: string | Date, extra: Partial<OnlineBooking> = {}): OnlineBooking => ({
+const request = (time: string | Date, extra: Partial<OnlineBooking & { whatsapp?: undefined }> = {}): OnlineBooking => ({
   serviceId: shop.service, barberId: shop.barbers[0], startsAt: typeof time === "string" ? at(time) : time,
   shownPence: 2200, name: "New Person", email: `${randomUUID()}@example.com`, marketingWording: null,
   formKey: randomUUID(), address: randomUUID(), ...extra,
 });
-const book = (time: string | Date, extra?: Partial<OnlineBooking>, when = now) =>
+const book = (time: string | Date, extra?: Partial<OnlineBooking & { whatsapp?: undefined }>, when = now) =>
   bookOnline(shop.id, request(time, extra), when);
 const bookings = () => admin`select * from app.bookings where shop_id = ${shop.id} order by starts_at, barber_id`;
 const token = (result: Awaited<ReturnType<typeof bookOnline>>) => {

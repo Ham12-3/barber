@@ -21,8 +21,11 @@ export type PublicService = {
 /** The server turns the web address into a shop. Nothing else may choose one. */
 export async function findPublicShop(slug: string): Promise<PublicShop | null> {
   const [found] = await beforeShop((tx) => tx<{ id: string | null }[]>`select app.shop_id_for_slug(${slug}) as id`);
-  const id = found?.id;
-  if (!id) return null;
+  return found?.id ? getPublicShop(found.id) : null;
+}
+
+/** When the server already knows which shop, for example from a WhatsApp number. */
+export async function getPublicShop(id: string): Promise<PublicShop | null> {
   const [shop] = await asVisitor(id, (tx) => tx<PublicShop[]>`select id, slug, name, address from app.shops`);
   return shop ?? null;
 }

@@ -103,6 +103,9 @@ export async function fillEveryTable(shop: TestShop) {
     consent_records: { client_id: shop.client, purpose: "marketing_email", granted: true, wording: "Test", source: "test" },
     marketing_suppressions: { email_hash: token() },
     outbound_messages: { kind: "test", to_address: "client@example.com", body: "Test", dedupe_key: token() },
+    whatsapp_numbers: {
+      phone_number_id: String(Math.floor(Math.random() * 1e14) + 1e14), display_number: "+442079460000",
+    },
     webhook_events: { provider: "test", event_id: token() },
     usage_records: { kind: "ai", cost_micros: 1, currency: "USD" },
     rate_limits: { key_hash: token(), window_start: new Date() },

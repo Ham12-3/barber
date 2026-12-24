@@ -30,6 +30,8 @@ export type ChatMessage = {
   text: string;
   cards: Card[];
   at: string;
+  /** Sent over WhatsApp, but it didn't arrive. */
+  undelivered?: boolean;
 };
 
 export type ChatView = {
@@ -49,5 +51,6 @@ export const HANDOVER_REASONS = {
   complaint: "Has a complaint",
   unsure: "The assistant wasn't sure",
   taken_over: "You took over",
+  assistant_off: "The assistant was off or over its limit",
 } as const;
 export type HandoverReason = keyof typeof HANDOVER_REASONS;

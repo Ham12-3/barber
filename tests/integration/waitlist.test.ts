@@ -38,13 +38,13 @@ afterAll(async () => { await Promise.all([admin.end(), pool().end()]); });
 const everyDay = [1, 2, 3, 4, 5, 6, 7];
 const wants = (extra: Partial<JoinWaitlist["wanted"]> = {}) =>
   ({ weekdays: everyDay, earliest: 540, latest: 1020, from: "2031-03-03", to: "2031-03-14", ...extra });
-const request = (who: string, extra: Partial<JoinWaitlist> = {}): JoinWaitlist => ({
+const request = (who: string, extra: Partial<JoinWaitlist & { whatsapp?: undefined }> = {}): JoinWaitlist => ({
   serviceId: shop.service, barberId: null, wanted: wants(), name: `Name ${who}`, email: `${who}@example.com`,
   address: randomUUID(), ...extra,
 });
 let joins = 0;
 /** Each joins a second after the last, so the order is certain. */
-async function join(who: string, extra?: Partial<JoinWaitlist>) {
+async function join(who: string, extra?: Partial<JoinWaitlist & { whatsapp?: undefined }>) {
   expect(await joinWaitlist(shop.id, request(who, extra), new Date(now.getTime() - 3_600_000 + (joins += 1) * 1000))).toEqual({ ok: true });
 }
 const entries = () => admin`select * from app.waitlist_entries where shop_id = ${shop.id} order by created_at`;
@@ -214,7 +214,7 @@ describe("offering a freed slot", () => {
     expect((await offers()).map((offer) => offer.email).sort()).toEqual(["a@example.com", "b@example.com"]);
   });
 
-  it.each<[string, () => Partial<JoinWaitlist>]>([
+  it.each<[string, () => Partial<JoinWaitlist & { whatsapp?: undefined }>]>([
     ["the other barber", () => ({ barberId: shop.barbers[1] })], ["another weekday", () => ({ wanted: wants({ weekdays: [3] }) })],
     ["a later time", () => ({ wanted: wants({ earliest: 660 }) })], ["later dates", () => ({ wanted: wants({ from: "2031-03-05" }) })],
   ])("skips someone who wants %s", async (_, extra) => {

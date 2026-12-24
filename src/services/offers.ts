@@ -65,13 +65,13 @@ async function advance(tx: TransactionSql, shopId: string, freedId: string, now:
   const date = londonDate(freed.starts_at);
   const people = await tx<{
     id: string; client_id: string; service_id: string; earliest_time: string; latest_time: string;
-    email: string; offer_minutes: number;
+    via: "email" | "whatsapp"; send_to: string; offer_minutes: number;
   }[]>`
-    select e.id, e.client_id, e.service_id, e.earliest_time, e.latest_time, c.email, shop.offer_minutes
+    select e.id, e.client_id, e.service_id, e.earliest_time, e.latest_time, dest.via, dest.address as send_to, shop.offer_minutes
     from app.waitlist_entries e
-    join app.clients c on c.id = e.client_id and c.email is not null
+    cross join lateral app.client_address(e.client_id) dest
     join app.shops shop on shop.id = e.shop_id
-    where e.status = 'waiting' and (e.barber_id is null or e.barber_id = ${freed.barber_id})
+    where e.status = 'waiting' and dest.address is not null and (e.barber_id is null or e.barber_id = ${freed.barber_id})
       and ${weekdayOf(date)}::smallint = any (e.weekdays) and ${date}::date between e.from_date and e.to_date
       -- Not whoever just gave it up.
       and e.client_id is distinct from (select client_id from app.bookings where id = ${freed.booking_id})
@@ -113,8 +113,8 @@ async function advance(tx: TransactionSql, shopId: string, freedId: string, now:
       freed_slot_id: freed.id, freed_by_booking_id: freed.booking_id, created_at: now,
     })}`;
     await tx`
-      insert into app.outbound_messages (shop_id, kind, client_id, slot_offer_id, to_address, send_after, dedupe_key)
-      values (${shopId}, 'slot_offer', ${person.client_id}, ${id}, ${person.email}, ${now}, ${`slot_offer:${id}`})`;
+      insert into app.outbound_messages (shop_id, channel, kind, client_id, slot_offer_id, to_address, send_after, dedupe_key)
+      values (${shopId}, ${person.via}, 'slot_offer', ${person.client_id}, ${id}, ${person.send_to}, ${now}, ${`slot_offer:${id}`})`;
     await tx`
       insert into app.audit_log (shop_id, actor_type, action, target_type, target_id)
       values (${shopId}, 'system', 'offer.made', 'slot_offer', ${id})`;
@@ -204,10 +204,10 @@ export async function claimOffer(
           ? { ok: true, shopId, bookingToken: linkToken("booking-email-link", booking.id) }
           : { ok: false, error: "gone" };
       }
-      const [entry] = await tx<{ client_id: string; service_id: string; name: string }[]>`
+      const [entry] = await tx<{ client_id: string; service_id: string; name: string; by_email: boolean }[]>`
         update app.waitlist_entries e set status = 'fulfilled'
         from app.clients c where e.id = ${won.waitlist_entry_id} and c.id = e.client_id
-        returning e.client_id, e.service_id, coalesce(e.name, c.name) as name`;
+        returning e.client_id, e.service_id, coalesce(e.name, c.name) as name, c.email is not null as by_email`;
       if (!entry) throw new Error("The offer has no waitlist entry");
       const id = await ownDiary(tx).add({
         shop_id: shopId, barber_id: offer.barber_id, service_id: entry.service_id, client_id: entry.client_id,
@@ -215,10 +215,10 @@ export async function claimOffer(
         source: "waitlist", credited_to: "waitlist", slot_offer_id: offer.id,
       });
       const bookingToken = linkToken("booking-email-link", id);
-      // They came from an email to their own address, so this link proves it too.
+      // If the offer was emailed to them, this link proves the address too.
       await tx`
         insert into app.booking_links (shop_id, booking_id, token_hash, by_email, expires_at)
-        values (${shopId}, ${id}, ${hashToken(bookingToken)}, true,
+        values (${shopId}, ${id}, ${hashToken(bookingToken)}, ${entry.by_email},
                 ${won.ends_at}::timestamptz + make_interval(days => ${LINK_DAYS_AFTER}))`;
       await tx`
         insert into app.audit_log (shop_id, actor_type, action, target_type, target_id)

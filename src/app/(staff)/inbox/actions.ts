@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { workSoon } from "@/app/soon";
 import { requireOwner } from "@/auth/session";
 import { LONGEST_MESSAGE } from "@/core/chat";
 import { failed, invalid, saved, type FormState } from "@/core/form-state";
@@ -16,7 +17,12 @@ export async function sendReply(id: string, _: FormState, form: FormData): Promi
   const owner = await requireOwner();
   const input = replyForm.safeParse(Object.fromEntries(form));
   if (!input.success) return invalid(input.error);
-  if (!(await replyAsStaff(owner, z.uuid().parse(id), input.data.text, new Date()))) return failed(GONE);
+  const sent = await replyAsStaff(owner, z.uuid().parse(id), input.data.text, new Date());
+  if (!sent) return failed(GONE);
+  if (sent === "too_late") {
+    return failed("WhatsApp only allows a reply within 24 hours of their last message. You'll need to call them instead.");
+  }
+  workSoon(owner.shop_id);
   revalidatePath("/", "layout");
   return saved("Sent.");
 }

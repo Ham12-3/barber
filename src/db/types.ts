@@ -460,6 +460,7 @@ export type Database = {
           client_id: string;
           created_at: string;
           id: string;
+          provider_user_id: string | null;
           shop_id: string;
           verified_at: string;
         };
@@ -470,6 +471,7 @@ export type Database = {
           client_id: string;
           created_at?: string;
           id?: string;
+          provider_user_id?: string | null;
           shop_id: string;
           verified_at: string;
         };
@@ -479,6 +481,7 @@ export type Database = {
           client_id?: string;
           created_at?: string;
           id?: string;
+          provider_user_id?: string | null;
           shop_id?: string;
           verified_at?: string;
         };
@@ -593,49 +596,70 @@ export type Database = {
       conversations: {
         Row: {
           ai_paused: boolean;
+          answer_due_at: string | null;
+          answer_tries: number;
+          answered_to: number;
           channel: Database["app"]["Enums"]["channel"];
           client_id: string | null;
           created_at: string;
           handover_at: string | null;
           handover_reason: string | null;
           id: string;
+          last_client_at: string | null;
           last_message_at: string;
           session_token_hash: string;
           shop_id: string;
+          stopped_at: string | null;
           turn_id: string | null;
           turn_until: string | null;
           verified_until: string | null;
+          whatsapp_to: string | null;
+          whatsapp_user: string | null;
         };
         ComputedFields: never;
         Insert: {
           ai_paused?: boolean;
+          answer_due_at?: string | null;
+          answer_tries?: number;
+          answered_to?: number;
           channel?: Database["app"]["Enums"]["channel"];
           client_id?: string | null;
           created_at?: string;
           handover_at?: string | null;
           handover_reason?: string | null;
           id?: string;
+          last_client_at?: string | null;
           last_message_at?: string;
           session_token_hash: string;
           shop_id: string;
+          stopped_at?: string | null;
           turn_id?: string | null;
           turn_until?: string | null;
           verified_until?: string | null;
+          whatsapp_to?: string | null;
+          whatsapp_user?: string | null;
         };
         Update: {
           ai_paused?: boolean;
+          answer_due_at?: string | null;
+          answer_tries?: number;
+          answered_to?: number;
           channel?: Database["app"]["Enums"]["channel"];
           client_id?: string | null;
           created_at?: string;
           handover_at?: string | null;
           handover_reason?: string | null;
           id?: string;
+          last_client_at?: string | null;
           last_message_at?: string;
           session_token_hash?: string;
           shop_id?: string;
+          stopped_at?: string | null;
           turn_id?: string | null;
           turn_until?: string | null;
           verified_until?: string | null;
+          whatsapp_to?: string | null;
+          whatsapp_user?: string | null;
         };
         Relationships: [
           {
@@ -801,8 +825,10 @@ export type Database = {
           client_id: string | null;
           created_at: string;
           dedupe_key: string;
+          failure: string | null;
           id: string;
           kind: string;
+          message_id: string | null;
           provider_message_id: string | null;
           send_after: string;
           sent_at: string | null;
@@ -823,8 +849,10 @@ export type Database = {
           client_id?: string | null;
           created_at?: string;
           dedupe_key: string;
+          failure?: string | null;
           id?: string;
           kind: string;
+          message_id?: string | null;
           provider_message_id?: string | null;
           send_after?: string;
           sent_at?: string | null;
@@ -844,8 +872,10 @@ export type Database = {
           client_id?: string | null;
           created_at?: string;
           dedupe_key?: string;
+          failure?: string | null;
           id?: string;
           kind?: string;
+          message_id?: string | null;
           provider_message_id?: string | null;
           send_after?: string;
           sent_at?: string | null;
@@ -878,6 +908,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "shops";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "outbound_messages_shop_id_message_id_fkey";
+            columns: ["shop_id", "message_id"];
+            isOneToOne: false;
+            referencedRelation: "messages";
+            referencedColumns: ["shop_id", "id"];
           },
           {
             foreignKeyName: "outbound_messages_shop_id_slot_offer_id_fkey";
@@ -1039,6 +1076,7 @@ export type Database = {
           slug: string;
           timezone: string;
           updated_at: string;
+          whatsapp_cap_pence: number;
         };
         ComputedFields: never;
         Insert: {
@@ -1056,6 +1094,7 @@ export type Database = {
           slug: string;
           timezone?: string;
           updated_at?: string;
+          whatsapp_cap_pence?: number;
         };
         Update: {
           address?: string;
@@ -1072,6 +1111,7 @@ export type Database = {
           slug?: string;
           timezone?: string;
           updated_at?: string;
+          whatsapp_cap_pence?: number;
         };
         Relationships: [];
       };
@@ -1222,6 +1262,7 @@ export type Database = {
           is_reservation: boolean;
           kind: Database["app"]["Enums"]["usage_kind"];
           model: string | null;
+          outbound_message_id: string | null;
           shop_id: string;
           units: NonNullable<Json>;
         };
@@ -1235,6 +1276,7 @@ export type Database = {
           is_reservation?: boolean;
           kind: Database["app"]["Enums"]["usage_kind"];
           model?: string | null;
+          outbound_message_id?: string | null;
           shop_id: string;
           units?: NonNullable<Json>;
         };
@@ -1247,6 +1289,7 @@ export type Database = {
           is_reservation?: boolean;
           kind?: Database["app"]["Enums"]["usage_kind"];
           model?: string | null;
+          outbound_message_id?: string | null;
           shop_id?: string;
           units?: NonNullable<Json>;
         };
@@ -1264,6 +1307,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "shops";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "usage_records_shop_id_outbound_message_id_fkey";
+            columns: ["shop_id", "outbound_message_id"];
+            isOneToOne: false;
+            referencedRelation: "outbound_messages";
+            referencedColumns: ["shop_id", "id"];
           },
         ];
       };
@@ -1443,6 +1493,39 @@ export type Database = {
           },
         ];
       };
+      whatsapp_numbers: {
+        Row: {
+          created_at: string;
+          display_number: string;
+          id: string;
+          phone_number_id: string;
+          shop_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          display_number: string;
+          id?: string;
+          phone_number_id: string;
+          shop_id: string;
+        };
+        Update: {
+          created_at?: string;
+          display_number?: string;
+          id?: string;
+          phone_number_id?: string;
+          shop_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_numbers_shop_id_fkey";
+            columns: ["shop_id"];
+            isOneToOne: true;
+            referencedRelation: "shops";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       winback_messages: {
         Row: {
           approved_at: string | null;
@@ -1592,6 +1675,10 @@ export type Database = {
         }[];
       };
       can_manage_barber: { Args: { barber: string }; Returns: boolean };
+      client_address: {
+        Args: { who: string };
+        Returns: Record<string, unknown>;
+      };
       client_change_booking: {
         Args: {
           at_time: string;
@@ -1654,6 +1741,10 @@ export type Database = {
         Args: { wanted_hash: string };
         Returns: string;
       };
+      shop_id_for_whatsapp_number: {
+        Args: { wanted: string };
+        Returns: string;
+      };
       staff_move_booking: {
         Args: {
           booking: string;
@@ -1669,6 +1760,10 @@ export type Database = {
           booking: string;
           wanted: Database["app"]["Enums"]["booking_status"];
         };
+        Returns: string;
+      };
+      whatsapp_client: {
+        Args: { at_time: string; chat: string; client_name: string };
         Returns: string;
       };
     };

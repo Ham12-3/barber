@@ -3,7 +3,8 @@ import Link from "next/link";
 import { requireOwner } from "@/auth/session";
 import { ActionForm, Field, SelectField } from "@/components/action-form";
 import { PageHeading, Section } from "@/components/page-heading";
-import { getClientRules, getShopSettings } from "@/services/shop";
+import { formatPence } from "@/core/money";
+import { getClientRules, getShopSettings, getWhatsAppStatus } from "@/services/shop";
 import { saveRules, saveShop } from "../actions";
 
 export const metadata: Metadata = { title: "Shop details" };
@@ -25,7 +26,9 @@ const lateOptions = (current: number) => [...new Set([...late, current])].sort((
 
 export default async function ShopPage() {
   const owner = await requireOwner();
-  const [shop, rules] = await Promise.all([getShopSettings(owner), getClientRules(owner)]);
+  const [shop, rules, whatsapp] = await Promise.all([
+    getShopSettings(owner), getClientRules(owner), getWhatsAppStatus(owner),
+  ]);
 
   return (
     <main className="py-6">
@@ -50,6 +53,14 @@ export default async function ShopPage() {
             options={lateOptions(rules.overdue_multiplier)} defaultValue={rules.overdue_multiplier}
           />
         </ActionForm>
+      </Section>
+      <Section title="WhatsApp">
+        {whatsapp.number ? (
+          <p>
+            Clients can message <a href={`https://wa.me/${whatsapp.number.slice(1)}`} className="font-medium text-primary underline underline-offset-4">{whatsapp.number}</a>.
+            Messages stop at {formatPence(whatsapp.cap_pence)} a month.
+          </p>
+        ) : <p className="text-muted-foreground">No number is connected. Everything else works without one.</p>}
       </Section>
       <p className="mt-8 text-sm text-muted-foreground">
         Clients book at <Link href={`/s/${shop.slug}`} className="font-medium text-primary underline underline-offset-4">/s/{shop.slug}</Link>.

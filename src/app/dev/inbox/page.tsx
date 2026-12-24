@@ -28,9 +28,11 @@ export default async function DevInboxPage() {
           const at = new Date(message.sentAt);
           return (
             <li key={message.id} className="rounded-lg border bg-card p-4">
-              <p className="font-semibold">{message.subject}</p>
+              <p className="font-semibold">
+                {message.channel === "email" ? message.subject : message.content.type === "text" ? "WhatsApp" : "WhatsApp template"}
+              </p>
               <p className="text-sm text-muted-foreground">To {message.to}, {formatDate(at)}, {formatTime(at)}</p>
-              <p className="mt-3 wrap-anywhere whitespace-pre-line">{message.body}</p>
+              <p className="mt-3 wrap-anywhere whitespace-pre-line">{message.channel === "email" ? message.body : message.preview}</p>
             </li>
           );
         })}

@@ -275,7 +275,7 @@ describe("opting out", () => {
 });
 
 describe("crediting a win-back", () => {
-  async function book(time: string, invite: string | null, extra: Partial<OnlineBooking> = {}, when = later(60)) {
+  async function book(time: string, invite: string | null, extra: Partial<OnlineBooking & { whatsapp?: undefined }> = {}, when = later(60)) {
     const result = await bookOnline(shop.id, {
       serviceId: shop.service, barberId: shop.barbers[0], startsAt: at(time), shownPence: 2200, name: "Test Client",
       email: "client@example.com", marketingWording: null, formKey: randomUUID(), address: randomUUID(), invite, ...extra,
@@ -343,7 +343,7 @@ describe("the month's results", () => {
     expect(results.ai).toMatchObject({ completed: 1, completed_pence: 2200, lost: 1, upcoming: 0 });
     expect(results.winback).toMatchObject({ completed: 0, upcoming: 1, upcoming_pence: 3000 });
     expect(results.waitlist.bookings).toEqual([]);
-    expect(costs).toEqual({ ai_micros: 1_500_000, ai_cap_pence: 3000, emails: 0, messaging: [{ currency: "GBP", micros: 40_000 }] });
+    expect(costs).toEqual({ ai_micros: 1_500_000, ai_cap_pence: 3000, emails: 0, whatsapp: 1, whatsapp_cap_pence: 2000, messaging: [{ currency: "GBP", micros: 40_000 }] });
     expect((await getMonthReport(owner(), "2031-03", now)).costs.emails).toBe(1);
 
     const other = await createShop();

@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Slot } from "@/core/availability";
 import { formatPence } from "@/core/money";
 import { formatDate, formatTime, londonDate, londonInstant, minutesOf } from "@/core/time";
-import type { SavedCard } from "@/services/conversations";
+import type { SavedCard } from "@/services/cards";
 import type { Later } from "@/services/later";
 import type { Chat } from "@/services/proposals";
 import type { PublicShop } from "@/services/public-shop";

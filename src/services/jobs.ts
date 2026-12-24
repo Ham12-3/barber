@@ -48,6 +48,14 @@ async function tidy(shopId: string, now: Date): Promise<void> {
       select ${now}::timestamptz - make_interval(days => chat_retention_days) as oldest from app.shops`;
     if (!shop) return;
     await tx`delete from app.messages where created_at < ${shop.oldest}`;
+    // Whoever hasn't written for that long is forgotten here too. A client's own
+    // record keeps their number, and a STOP is kept for as long as it matters.
+    await tx`
+      update app.conversations c set whatsapp_user = null, whatsapp_to = null, session_token_hash = 'expired:' || id
+      where channel = 'whatsapp' and whatsapp_user is not null and last_message_at < ${shop.oldest}
+        and not exists (select 1 from app.client_channels ch where ch.provider_user_id = c.whatsapp_user)`;
+    // Meta repeats a webhook for up to 7 days.
+    await tx`delete from app.webhook_events where received_at < ${new Date(now.getTime() - 14 * 86_400_000)}`;
     // These hold a name and email, so they go with the chat.
     await tx`delete from app.booking_proposals where created_at < ${shop.oldest}`;
     await tx`delete from app.verification_codes where expires_at < ${yesterday}`;

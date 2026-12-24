@@ -2,12 +2,13 @@ import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import type { TransactionSql } from "postgres";
-import type { Card, ChatMessage, ChatView, HandoverReason } from "@/core/chat";
+import { LONGEST_MESSAGE, type ChatMessage, type ChatView, type HandoverReason } from "@/core/chat";
+import { asksToStop, whatsappHandover } from "@/core/whatsapp";
 import { asVisitor } from "@/db/context";
 import { env } from "@/env";
+import { cardFiller, type SavedCard } from "./cards";
 import type { Later } from "./later";
 import { deliver } from "./outbox";
-import { linkForProposal, parseDetails, type Action } from "./proposals";
 import { allowAttempt } from "./rate-limit";
 import type { Result } from "./result";
 import { hashToken } from "./secrets";
@@ -16,15 +17,9 @@ import { hashToken } from "./secrets";
 const TURN_SECONDS = 90;
 /** Old turns beyond this are left out of what the AI is sent. */
 const MOST_TURNS = 30;
+/** A WhatsApp message whose answer keeps crashing goes to a person instead. */
+const MOST_TRIES = 3;
 
-/**
- * What is saved with a message. Cards point at a proposal and are filled in
- * from the database when read, so no private link is ever stored.
- */
-export type SavedCard =
-  | { kind: "proposal" | "done"; proposalId: string }
-  | { kind: "code" }
-  | { kind: "form" };
 /** A message exactly as it was sent to, or came from, the AI. */
 export type AiMessage = { role: "user" | "assistant"; content: unknown };
 type ToolData = { cards?: SavedCard[]; turn?: AiMessage[] };
@@ -44,11 +39,13 @@ export type Conversation = { id: string; paused: boolean };
 export async function findConversation(shopId: string, token: string | undefined): Promise<Conversation | null> {
   if (!token) return null;
   const [row] = await asVisitor(shopId, (tx) => tx<Conversation[]>`
-    select id, ai_paused as paused from app.conversations where session_token_hash = ${hashToken(token)}`);
+    select id, ai_paused as paused from app.conversations
+    where session_token_hash = ${hashToken(token)} and channel = 'web'`);
   return row ?? null;
 }
 
 type Row = { id: string; author: ChatMessage["author"]; content: string; tool_data: ToolData | null; created_at: Date };
+type ShownRow = Row & { undelivered: boolean };
 
 export async function readChat(shopId: string, conversationId: string, now: Date): Promise<ChatView> {
   return asVisitor(shopId, async (tx) => {
@@ -65,31 +62,22 @@ export async function readChat(shopId: string, conversationId: string, now: Date
 export async function readMessages(
   tx: TransactionSql, shopId: string, conversationId: string, { links }: { links: boolean },
 ): Promise<ChatMessage[]> {
-  const rows = await tx<Row[]>`
-    select id, author, content, jsonb_build_object('cards', tool_data -> 'cards') as tool_data, created_at
-    from app.messages where conversation_id = ${conversationId} order by position`;
-  const cards = rows.flatMap((row) => row.tool_data?.cards ?? []);
-  const ids = cards.flatMap((card) => ("proposalId" in card ? [card.proposalId] : []));
+  const rows = await tx<ShownRow[]>`
+    select id, author, content, jsonb_build_object('cards', tool_data -> 'cards') as tool_data, created_at,
+           exists (select 1 from app.outbound_messages o
+             where o.message_id = m.id and o.status in ('failed', 'cancelled')) as undelivered
+    from app.messages m where conversation_id = ${conversationId} order by position`;
   // Owners may read bookings but not proposals, so their view skips these.
-  const proposals = links && ids.length > 0 ? await tx<{ id: string; action: Action; details: unknown }[]>`
-    select id, action, details from app.booking_proposals where id in ${tx(ids)}` : [];
-  const byId = new Map(proposals.map((row) => [row.id, { ...row, details: parseDetails(row.details) }]));
-  const fill = (card: SavedCard): Card[] => {
-    if (!("proposalId" in card)) return [card];
-    const proposal = byId.get(card.proposalId);
-    if (!proposal) return [];
-    const { action, details: { appointment, was, name } } = proposal;
-    return card.kind === "proposal"
-      ? [{ kind: "proposal", action, appointment, was, name }]
-      : [{ kind: "done", action, appointment, link: linkForProposal(shopId, proposal) }];
-  };
+  const fill = await cardFiller(tx, shopId, links ? rows.flatMap((row) => row.tool_data?.cards ?? []) : []);
   return rows.map((row) => ({
     id: row.id, author: row.author, text: row.content, at: row.created_at.toISOString(),
-    cards: (row.tool_data?.cards ?? []).flatMap(fill),
+    cards: (row.tool_data?.cards ?? []).flatMap(fill), ...(row.undelivered ? { undelivered: true } : {}),
   }));
 }
 
 export type Turn = {
+  /** WhatsApp only: the name we have for them, if they have booked before. */
+  knownName?: string | null;
   id: string;
   verified: boolean;
   /** Everything the AI was sent and answered before, oldest first. */
@@ -121,27 +109,95 @@ export async function receiveMessage(
     await insertMessage(tx, shopId, conversationId, "client", text);
     if (conversation.paused) return { ok: true, turn: null };
 
-    const lastAnswer = rows.findLastIndex((row) => row.author === "ai");
+    return { ok: true, turn: buildTurn(turnId, conversation.verified, rows) };
+  });
+}
+
+function buildTurn(id: string, verified: boolean, before: Row[]): Turn {
+  const lastAnswer = before.findLastIndex((row) => row.author === "ai");
+  return {
+    id, verified,
+    history: before.map((row) => row.tool_data?.turn ?? []).slice(-MOST_TURNS * 2).flat(),
+    unseen: before.slice(lastAnswer + 1).flatMap((row) =>
+      row.author === "client" || row.author === "staff" ? [{ from: row.author, text: row.content }] : []),
+  };
+}
+
+export type WaitingTurn = {
+  turn: Turn;
+  /** Meta's id for the person. */
+  user: string;
+  /** The last message this turn deals with. */
+  upTo: number;
+  lastClientAt: Date;
+  /** Everything they have written since anyone answered, as one message. */
+  text: string;
+  /** The assistant hasn't said anything here lately, so it introduces itself. */
+  greet: boolean;
+};
+
+/**
+ * WhatsApp messages are saved as they arrive and answered afterwards, so people
+ * can send several in a row. This takes the one place in the queue for whatever
+ * is waiting. Null means there is nothing to do, or someone else is doing it.
+ */
+export async function takeWaitingTurn(shopId: string, conversationId: string, now: Date): Promise<WaitingTurn | "gave_up" | null> {
+  return asVisitor(shopId, async (tx) => {
+    const [chat] = await tx<{ paused: boolean; tries: number; answered_to: number; user: string; last_client_at: Date }[]>`
+      select ai_paused as paused, answer_tries as tries, answered_to::float8 as answered_to, whatsapp_user as user, last_client_at
+      from app.conversations
+      where id = ${conversationId} and answer_due_at is not null and (turn_until is null or turn_until <= ${now})
+      for update`;
+    if (!chat) return null;
+    const rows = await tx<(Row & { position: number })[]>`
+      select id, author, content, tool_data, created_at, position::float8 as position from app.messages
+      where conversation_id = ${conversationId} order by position`;
+    const isWaiting = (row: Row & { position: number }) =>
+      row.author === "client" && row.position > chat.answered_to && !asksToStop(row.content);
+    const waiting = rows.filter(isWaiting);
+    const upTo = rows.at(-1)?.position ?? 0;
+    if (chat.paused || waiting.length === 0 || chat.tries >= MOST_TRIES) {
+      await tx`
+        update app.conversations set answer_due_at = null, answer_tries = 0, answered_to = ${upTo}
+        where id = ${conversationId}`;
+      return chat.tries >= MOST_TRIES && !chat.paused ? "gave_up" : null;
+    }
+    // The number they write from is their proof, so they are known at once.
+    const [known] = await tx<{ id: string | null; name: string | null }[]>`
+      select w.id, c.name from app.whatsapp_client(${conversationId}, null, ${now}) as w (id)
+      left join app.clients c on c.id = w.id`;
+    const turnId = randomUUID();
+    await tx`
+      update app.conversations set turn_id = ${turnId}, answer_tries = answer_tries + 1,
+        turn_until = ${new Date(now.getTime() + TURN_SECONDS * 1000)}
+      where id = ${conversationId}`;
+    const before = rows.filter((row) => !isWaiting(row));
+    const spoke = before.findLast((row) => row.author === "ai");
     return {
-      ok: true,
-      turn: {
-        id: turnId, verified: conversation.verified,
-        history: rows.map((row) => row.tool_data?.turn ?? []).slice(-MOST_TURNS * 2).flat(),
-        unseen: rows.slice(lastAnswer + 1).flatMap((row) =>
-          row.author === "client" || row.author === "staff" ? [{ from: row.author, text: row.content }] : []),
-      },
+      turn: { ...buildTurn(turnId, Boolean(known?.id), before), knownName: known?.name ?? null },
+      user: chat.user, upTo, lastClientAt: chat.last_client_at,
+      text: waiting.map((row) => row.content).join("\n").slice(-LONGEST_MESSAGE * 2),
+      greet: !spoke || now.getTime() - spoke.created_at.getTime() > 86_400_000,
     };
   });
 }
 
 export type Reply = { text: string; cards: SavedCard[]; turn: AiMessage[] };
 
-/** Saves the AI's answer and lets the next message in. */
-export async function finishTurn(shopId: string, conversationId: string, turnId: string, reply: Reply, now: Date) {
+/**
+ * Saves the AI's answer and lets the next message in. On WhatsApp, "upTo" is the
+ * last message it dealt with, so anything newer stays waiting.
+ */
+export async function finishTurn(
+  shopId: string, conversationId: string, turnId: string, reply: Reply, now: Date, upTo?: number,
+) {
   await asVisitor(shopId, async (tx) => {
-    const [conversation] = await tx<{ paused: boolean }[]>`
+    const [conversation] = await tx<{ paused: boolean; channel: "web" | "whatsapp" }[]>`
       update app.conversations set turn_id = null, turn_until = null, last_message_at = ${now}
-      where id = ${conversationId} and turn_id = ${turnId} returning ai_paused as paused`;
+        ${upTo === undefined ? tx`` : tx`, answer_tries = 0, answered_to = ${upTo}, answer_due_at = case when exists (
+          select 1 from app.messages m where m.conversation_id = ${conversationId} and m.author = 'client'
+            and m.position > ${upTo}) then answer_due_at end`}
+      where id = ${conversationId} and turn_id = ${turnId} returning ai_paused as paused, channel`;
     // It took too long and another turn has started. Its proposals stay unshown.
     if (!conversation) return;
     // Handed to a person meanwhile, so the AI says nothing more. Anything it
@@ -149,7 +205,8 @@ export async function finishTurn(shopId: string, conversationId: string, turnId:
     const text = conversation.paused ? "" : reply.text;
     const cards = conversation.paused ? reply.cards.filter((card) => card.kind === "done") : reply.cards;
     if (!text && cards.length === 0) return;
-    await insertMessage(tx, shopId, conversationId, "ai", text, { cards, turn: reply.turn });
+    const id = await insertMessage(tx, shopId, conversationId, "ai", text, { cards, turn: reply.turn });
+    if (conversation.channel === "whatsapp") await queueWhatsApp(tx, shopId, id, now);
     const shown = cards.flatMap((card) => (card.kind === "proposal" ? [card.proposalId] : []));
     if (shown.length > 0) await tx`update app.booking_proposals set shown_at = ${now} where id in ${tx(shown)}`;
   });
@@ -168,17 +225,22 @@ export async function abandonTurn(shopId: string, conversationId: string, turnId
  */
 export async function handOver(
   shop: { id: string; name: string }, conversationId: string, reason: HandoverReason, now: Date, later: Later,
+  /** WhatsApp only: what to say instead of the usual words. */
+  words?: string,
 ) {
   // A flood of handovers still reaches the inbox, but not the owner's email.
   const email = await allowAttempt(shop.id, [{ purpose: "handover-email", who: shop.id, most: 10 }], 60, now);
   const queued = await asVisitor(shop.id, async (tx) => {
-    const [changed] = await tx`
+    const [changed] = await tx<{ channel: "web" | "whatsapp" }[]>`
       update app.conversations set ai_paused = true, handover_reason = ${reason}, handover_at = ${now},
         last_message_at = ${now}
-      where id = ${conversationId} and not ai_paused returning id`;
+      where id = ${conversationId} and not ai_paused returning channel`;
     if (!changed) return [];
-    await insertMessage(tx, shop.id, conversationId, "system",
-      `I've passed this to the team at ${shop.name}. They'll reply here, so keep this page open or come back to it. The assistant is off for now.`);
+    const onPhone = changed.channel === "whatsapp";
+    const told = await insertMessage(tx, shop.id, conversationId, "system", onPhone
+      ? words ?? whatsappHandover(shop.name)
+      : `I've passed this to the team at ${shop.name}. They'll reply here, so keep this page open or come back to it. The assistant is off for now.`);
+    if (onPhone) await queueWhatsApp(tx, shop.id, told, now);
     await tx`
       insert into app.audit_log (shop_id, actor_type, action, target_type, target_id)
       values (${shop.id}, 'system', 'conversation.handed_over', 'conversation', ${conversationId})`;
@@ -195,9 +257,22 @@ export async function handOver(
 export async function insertMessage(
   tx: TransactionSql, shopId: string, conversationId: string, author: ChatMessage["author"], content: string,
   data?: ToolData, staffUserId?: string,
-) {
-  await tx`
+): Promise<string> {
+  const [row] = await tx<{ id: string }[]>`
     insert into app.messages (shop_id, conversation_id, author, content, tool_data, staff_user_id)
     values (${shopId}, ${conversationId}, ${author}, ${content},
-            ${data ? tx.json(data as postgres.JSONValue) : null}, ${staffUserId ?? null})`;
+            ${data ? tx.json(data as postgres.JSONValue) : null}, ${staffUserId ?? null})
+    returning id`;
+  if (!row) throw new Error("The message was not saved");
+  return row.id;
+}
+
+/**
+ * Sends a saved chat message over WhatsApp, in the same transaction. The text
+ * and the number are read when it goes, so neither is kept twice.
+ */
+export async function queueWhatsApp(tx: TransactionSql, shopId: string, messageId: string, now: Date) {
+  await tx`
+    insert into app.outbound_messages (shop_id, channel, kind, message_id, to_address, send_after, dedupe_key)
+    values (${shopId}, 'whatsapp', 'chat', ${messageId}, '', ${now}, ${`chat:${messageId}`})`;
 }

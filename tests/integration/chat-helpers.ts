@@ -2,17 +2,25 @@ import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { AiRequest, AskModel } from "@/ai/claude";
 import type { Visitor } from "@/ai/chat";
-import type { OutgoingMessage } from "@/messaging/messenger";
+import type { OutgoingEmail } from "@/messaging/messenger";
+import type { OutgoingWhatsApp } from "@/messaging/whatsapp";
 import { admin, createShop, type TestShop } from "./fixtures";
 
 /** Messages the fake provider was given. Files that use it must mock "@/messaging". */
-export const outbox = { sent: [] as OutgoingMessage[], broken: false };
+export const outbox = { sent: [] as OutgoingEmail[], whatsapp: [] as OutgoingWhatsApp[], broken: false as boolean | Error };
 export const fakeMessaging = {
   messenger: () => ({
-    async send(message: OutgoingMessage) {
-      if (outbox.broken) throw new Error("The provider is down");
+    async send(message: OutgoingEmail) {
+      if (outbox.broken) throw outbox.broken === true ? new Error("The provider is down") : outbox.broken;
       outbox.sent.push(message);
       return randomUUID();
+    },
+  }),
+  whatsapp: () => ({
+    async send(message: OutgoingWhatsApp) {
+      if (outbox.broken) throw outbox.broken === true ? new Error("The provider is down") : outbox.broken;
+      outbox.whatsapp.push(message);
+      return `wamid.${randomUUID()}`;
     },
   }),
 };

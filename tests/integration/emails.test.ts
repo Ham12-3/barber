@@ -25,7 +25,7 @@ afterEach(() => shop.remove());
 afterAll(async () => { await Promise.all([admin.end(), pool().end()]); });
 
 const EMAIL = "alex@example.com";
-async function book(time: string | Date, extra: Partial<OnlineBooking> = {}, when = now) {
+async function book(time: string | Date, extra: Partial<OnlineBooking & { whatsapp?: undefined }> = {}, when = now) {
   const result = await bookOnline(shop.id, {
     serviceId: shop.service, barberId: shop.barbers[0], startsAt: typeof time === "string" ? at(time) : time,
     shownPence: 2200, name: "Alex Test", email: EMAIL, marketingWording: null,

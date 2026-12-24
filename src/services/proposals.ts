@@ -9,6 +9,7 @@ import { londonDate } from "@/core/time";
 import { asVisitor } from "@/db/context";
 import { findAvailability } from "./availability";
 import { bookingToken, bookOnline, nextFree } from "./bookings";
+import type { Contact } from "./contact";
 import { verifiedClient } from "./identity";
 import { moveTarget, slotAt } from "./move-target";
 
@@ -20,7 +21,11 @@ import { moveTarget, slotAt } from "./move-target";
 
 const PROPOSAL_MINUTES = 30;
 
-export type Chat = { shopId: string; conversationId: string; address: string; now: Date };
+export type Chat = {
+  shopId: string; conversationId: string; address: string; now: Date;
+  /** Set for a WhatsApp chat: who a verified webhook says is writing. */
+  whatsappUser?: string;
+};
 export type Action = "book" | "move" | "cancel";
 
 const appointment = z.object({
@@ -34,7 +39,9 @@ const savedDetails = z.object({
   appointment,
   was: appointment.nullable(),
   name: z.string().nullable(),
+  /** Null for WhatsApp, where the chat itself says who it is for. */
   email: z.string().nullable(),
+  whatsapp: z.object({ conversationId: z.uuid(), user: z.string() }).optional(),
 });
 export type ProposalDetails = z.infer<typeof savedDetails>;
 export type Proposal = { id: string; action: Action; details: ProposalDetails };
@@ -45,9 +52,9 @@ type ProposeResult<Problem extends string> =
   | { ok: false; error: Problem };
 
 export async function proposeBooking(
-  chat: Chat, input: { serviceId: string; barberId: string | null; startsAt: Date; name: string; email: string },
+  chat: Chat, input: { serviceId: string; barberId: string | null; startsAt: Date; name: string; email: string | null },
 ): Promise<ProposeResult<"not_offered">> {
-  const { shopId, now } = chat;
+  const { shopId, conversationId, whatsappUser, now } = chat;
   const free = await findAvailability(shopId, {
     serviceId: input.serviceId, barberId: input.barberId, from: londonDate(input.startsAt), days: 1,
   }, now);
@@ -58,7 +65,8 @@ export async function proposeBooking(
     ok: true,
     proposal: await save(tx, chat, "book", null, {
       service_id: input.serviceId, barber_id: slot.barber_id,
-      appointment: await describe(tx, input.serviceId, slot), was: null, name: input.name, email: input.email,
+      appointment: await describe(tx, input.serviceId, slot), was: null, name: input.name,
+      ...(whatsappUser ? { email: null, whatsapp: { conversationId, user: whatsappUser } } : { email: input.email }),
     }),
   }));
 }
@@ -186,6 +194,7 @@ export async function confirmProposal(chat: Chat, action: Action, proposalId: st
       if (target.slot.price_pence !== details.appointment.price_pence) return { ok: false, error: "price_changed" };
       to = target.slot;
     }
+    if (chat.whatsappUser) await tx`select set_config('app.told_in_chat', 'yes', true)`;
     const answer = await ownDiary(tx).changeForClient({ conversationId }, bookingId, now, to);
     if (answer !== "ok") return { ok: false, error: answer };
     await tx`update app.booking_proposals set used_at = ${now} where id = ${proposalId}`;
@@ -203,10 +212,13 @@ export async function confirmProposal(chat: Chat, action: Action, proposalId: st
 }
 
 function bookingRequest({ id, details }: Proposal) {
-  if (!details.name || !details.email) throw new Error("A saved booking has no name or email");
+  const contact: Contact | null = details.whatsapp ? { whatsapp: details.whatsapp }
+    : details.email ? { email: details.email } : null;
+  if (!details.name || !contact) throw new Error("A saved booking doesn't say who it is for");
   return {
+    ...contact,
     serviceId: details.service_id, barberId: details.barber_id, startsAt: new Date(details.appointment.starts_at),
-    shownPence: details.appointment.price_pence, name: details.name, email: details.email,
+    shownPence: details.appointment.price_pence, name: details.name,
     marketingWording: null, formKey: id,
   };
 }

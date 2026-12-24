@@ -3,9 +3,9 @@ export async function register() {
   if (process.env.NODE_ENV !== "development" || process.env.NEXT_RUNTIME !== "nodejs") return;
   const { isLocal } = await import("@/env");
   if (!isLocal) return;
-  const { runJobs } = await import("@/services/jobs");
+  const { runAllJobs } = await import("@/app/all-jobs");
   setInterval(() => {
-    runJobs(new Date()).catch((error: unknown) => {
+    runAllJobs(() => new Date()).catch((error: unknown) => {
       console.error("The jobs did not run", { error: error instanceof Error ? error.name : "unknown" });
     });
   }, 15_000);

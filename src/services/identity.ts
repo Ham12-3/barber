@@ -1,5 +1,5 @@
 import "server-only";
-import { randomInt, timingSafeEqual } from "node:crypto";
+import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import type { TransactionSql } from "postgres";
 import { asVisitor } from "@/db/context";
 import { messenger } from "@/messaging";
@@ -44,6 +44,7 @@ export async function requestCode(
 
 async function sendCode(shopId: string, conversationId: string, email: string, now: Date) {
   const code = String(randomInt(1_000_000)).padStart(6, "0");
+  const id = randomUUID();
   const found = await asVisitor(shopId, async (tx) => {
     const [client] = await tx<{ id: string; email: string; shop: string }[]>`
       select c.id, c.email, s.name as shop from app.clients c join app.shops s on s.id = c.shop_id
@@ -51,15 +52,15 @@ async function sendCode(shopId: string, conversationId: string, email: string, n
     if (!client) return null;
     await tx`
       insert into app.verification_codes
-        (shop_id, conversation_id, client_id, code_hash, created_at, expires_at)
-      values (${shopId}, ${conversationId}, ${client.id}, ${hashCode(conversationId, code)}, ${now},
+        (id, shop_id, conversation_id, client_id, code_hash, created_at, expires_at)
+      values (${id}, ${shopId}, ${conversationId}, ${client.id}, ${hashCode(conversationId, code)}, ${now},
               ${new Date(now.getTime() + CODE_MINUTES * 60_000)})`;
     return client;
   });
   if (!found) return;
   // Sent directly, not through the outbox, because that would store the code.
   await messenger().send({
-    shopId, channel: "email", to: found.email,
+    shopId, channel: "email", sender: found.shop, to: found.email, key: `code:${id}`,
     subject: `Your code for ${found.shop}`,
     body: `Your code is ${code}\n\nType it into the chat with ${found.shop}. It lasts ${CODE_MINUTES} minutes and works once.\n\nIf you didn't ask for this, ignore this email. Never share the code with anyone.`,
   });

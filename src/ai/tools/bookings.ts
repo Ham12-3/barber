@@ -23,6 +23,7 @@ function proposed(context: ToolContext, { id: proposal_id, action, details }: Pr
 }
 
 const VERIFY = "The client is not verified, or it has run out. Ask for the email they booked with and use request_verification.";
+const NONE_HERE = "This WhatsApp number has no upcoming bookings here. Bookings made on the website can be changed from the link in their confirmation email. If the client is sure, offer to pass them to the shop.";
 const problems = {
   unknown: "There is no such proposal in this chat. Make a new one with the full details.",
   not_shown: "The client has not seen this proposal yet. Tell them the details, ask them to confirm, and wait for their next message.",
@@ -39,41 +40,67 @@ const problems = {
 
 async function confirmed(context: ToolContext, action: Action, proposalId: string): Promise<ToolResult> {
   const result = await confirmProposal(context, action, proposalId);
-  if (!result.ok) return result.error === "slot_taken" ? slotTaken(result.next) : { error: problems[result.error] };
+  if (!result.ok) return result.error === "slot_taken" ? slotTaken(result.next) : { error: explain(context, result.error) };
   context.cards = [...context.cards.filter((card) => card.kind !== "proposal"), { kind: "done", proposalId }];
   return {
     status: { book: "Done. It is booked.", move: "Done. It is moved.", cancel: "Done. It is cancelled." }[action],
     details: show(result.proposal.details.appointment),
-    note: "The client can see these details under your message, and an email with them is on its way.",
+    note: context.whatsappUser
+      ? "The server adds these details under your message, so don't repeat them all."
+      : "The client can see these details under your message, and an email with them is on its way.",
   };
 }
+
+/** On WhatsApp everyone is verified, so not being so only means there is nothing to find. */
+const explain = (context: ToolContext, error: keyof typeof problems) =>
+  (error === "not_verified" && context.whatsappUser ? NONE_HERE : problems[error]);
 
 const CONFIRM_ID = "Null the first time. Once the client has agreed, the proposal_id you were given, with every other field null.";
 const MISSING = "Nothing was done. Give either a proposal_id to confirm, or all the details for a new proposal.";
 
-export const createBooking = defineTool({
+const bookingFields = {
+  proposal_id: id(CONFIRM_ID).nullable(),
+  service_id: id("From list_services.").nullable(),
+  barber_id: id("The barber's id, or null for any barber.").nullable(),
+  date: date("YYYY-MM-DD").nullable(),
+  time: time("Start time, HH:MM.").nullable(),
+  client_name: z.string().trim().max(120).nullable().describe("The name the client gave in this chat."),
+};
+const bookingTool = {
   name: "create_booking",
   description: "Books an appointment in two steps. First call it with all the details: it checks them and saves a proposal, but books nothing. After the client has seen the details and agreed in a new message, call it again with only proposal_id to book.",
+};
+
+async function book(
+  context: ToolContext, input: z.output<z.ZodObject<typeof bookingFields>>, email: string | null,
+): Promise<ToolResult> {
+  if (input.proposal_id) return confirmed(context, "book", input.proposal_id);
+  const { service_id, date: day, time: clock, client_name } = input;
+  if (!service_id || !day || !clock) return { error: MISSING };
+  if (!context.whatsappUser && !(client_name && email)) {
+    return { error: "Nothing was done. Ask the client for their name and email first." };
+  }
+  if (!client_name) return { error: "Nothing was done. Ask the client for their name first." };
+  const result = await proposeBooking(context, {
+    serviceId: service_id, barberId: input.barber_id, startsAt: instant(day, clock), name: client_name, email,
+  });
+  if (result.ok) return proposed(context, result.proposal);
+  return result.error === "slot_taken" ? slotTaken(result.next) : { error: problems[result.error] };
+}
+
+export const createBooking = defineTool({
+  ...bookingTool,
+  input: z.object({ ...bookingFields, client_email: email("The email the client gave in this chat.").nullable() }),
+  run: (input, context) => book(context, input, input.client_email),
+});
+
+/** No email: the number they write from says who they are. */
+export const createWhatsAppBooking = defineTool({
+  ...bookingTool,
   input: z.object({
-    proposal_id: id(CONFIRM_ID).nullable(),
-    service_id: id("From list_services.").nullable(),
-    barber_id: id("The barber's id, or null for any barber.").nullable(),
-    date: date("YYYY-MM-DD").nullable(),
-    time: time("Start time, HH:MM.").nullable(),
-    client_name: z.string().trim().max(120).nullable().describe("The name the client gave in this chat."),
-    client_email: email("The email the client gave in this chat.").nullable(),
+    ...bookingFields, client_name: bookingFields.client_name.describe("name_on_record, or the name the client gave in this chat."),
   }),
-  async run(input, context) {
-    if (input.proposal_id) return confirmed(context, "book", input.proposal_id);
-    const { service_id, date: day, time: clock, client_name, client_email } = input;
-    if (!service_id || !day || !clock) return { error: MISSING };
-    if (!client_name || !client_email) return { error: "Nothing was done. Ask the client for their name and email first." };
-    const result = await proposeBooking(context, {
-      serviceId: service_id, barberId: input.barber_id, startsAt: instant(day, clock), name: client_name, email: client_email,
-    });
-    if (result.ok) return proposed(context, result.proposal);
-    return result.error === "slot_taken" ? slotTaken(result.next) : { error: problems[result.error] };
-  },
+  run: (input, context) => book(context, input, null),
 });
 
 export const findMyBookings = defineTool({
@@ -82,7 +109,8 @@ export const findMyBookings = defineTool({
   input: z.object({}),
   async run(_, context) {
     const bookings = await findOwnBookings(context);
-    if (!bookings) return { error: VERIFY };
+    if (!bookings) return context.whatsappUser ? { bookings: [], note: NONE_HERE } : { error: VERIFY };
+    if (bookings.length === 0 && context.whatsappUser) return { bookings: [], note: NONE_HERE };
     return {
       bookings: bookings.map((booking) => ({
         booking_id: booking.id, service: booking.service, barber: booking.barber, ...showTime(booking.starts_at),
@@ -109,7 +137,7 @@ export const rescheduleBooking = defineTool({
       bookingId: input.booking_id, barberId: input.barber_id, startsAt: instant(input.date, input.time),
     });
     if (result.ok) return proposed(context, result.proposal);
-    return result.error === "slot_taken" ? slotTaken(result.next) : { error: problems[result.error] };
+    return result.error === "slot_taken" ? slotTaken(result.next) : { error: explain(context, result.error) };
   },
 });
 
@@ -125,6 +153,6 @@ export const cancelBooking = defineTool({
     if (!input.booking_id) return { error: MISSING };
     const result = await proposeCancel(context, input.booking_id);
     if (result.ok) return proposed(context, result.proposal);
-    return result.error === "slot_taken" ? slotTaken(result.next) : { error: problems[result.error] };
+    return result.error === "slot_taken" ? slotTaken(result.next) : { error: explain(context, result.error) };
   },
 });
