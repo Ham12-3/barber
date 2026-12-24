@@ -13,6 +13,14 @@ describe("suggested replies", () => {
     expect(after("We're open 09:00 to 18:00.").join()).not.toMatch(/\d/);
   });
 
+  it("still offers the times when it asks for a name and email in the same breath", () => {
+    const free = ["16:45", "17:00", "17:15"];
+    expect(after("Yusuf is free at 16:45, 17:00 or 17:15. Which would you like, and what name and email should I use?", free))
+      .toEqual(["16:45 please", "17:00 please", "17:15 please", "What other times are free?"]);
+    // One time means they have already chosen it.
+    expect(after("That's 17:00 with Yusuf. What name and email should I use?", free)).toEqual([]);
+  });
+
   it("shows at most four times", () => {
     const free = ["10:00", "10:15", "10:30", "10:45", "11:00"];
     expect(after(free.join(", "), free)).toHaveLength(5);

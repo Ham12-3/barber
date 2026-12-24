@@ -35,10 +35,9 @@ export function suggestForCards(cards: Card[]): string[] | null {
 }
 
 export function suggest({ reply, services, barbers, freeTimes }: SuggestFrom): string[] {
-  // Only they can answer this.
-  if (/\byour (full |first )?(name|e-?mail)|\bname and (an )?e-?mail|\be-?mail (address )?(did )?you\b/i.test(reply)) return [];
-
   const times = [...new Set(reply.match(/\b\d{2}:\d{2}\b/g) ?? [])].filter((time) => freeTimes.includes(time));
+  // Only they can answer this. With several times on offer, choosing one comes first.
+  if (times.length < 2 && /\byour (full |first )?(name|e-?mail)|\bname and (an )?e-?mail|\be-?mail (address )?(did )?you\b/i.test(reply)) return [];
   if (times.length > 0) return [...times.slice(0, MOST_TIMES).map(please), "What other times are free?"];
 
   const mentioned = namesIn(reply, services);
