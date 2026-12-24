@@ -110,6 +110,27 @@ describe("booking in chat", () => {
     expect(JSON.stringify(seen)).not.toContain("/b/");
   });
 
+  it("suggests only times it found free, then a way to say no, and nothing once a person has it", async () => {
+    const who = chat();
+    const times = await who.send(scripted(
+      [call("check_availability", {
+        service_id: shop.service, barber_id: null, from_date: "2031-03-04", to_date: "2031-03-04",
+        earliest_time: "10:00", latest_time: "10:15", moving_booking_id: null,
+      })],
+      // The AI slips in a time the tool never gave it.
+      say("Tuesday has 10:00, 10:15 or 23:45. Which suits you?"),
+    ).ask, "What are your prices?");
+    expect(view(times).suggestions).toEqual(["10:00 please", "10:15 please", "What other times are free?"]);
+
+    const general = await who.send(scripted(say("Happy to help.")).ask, "Hi");
+    expect(view(general).suggestions).toContain("When are you open?");
+    expect(view(general).suggestions).not.toContain("What are your prices?");
+
+    const proposal = await who.send(scripted([call("create_booking", details())], say("Shall I book it?")).ask, "10:00 please");
+    expect(view(proposal).suggestions).toEqual(["No, a different time"]);
+    expect(view(await askForPerson(who.client.at(now))).suggestions).toEqual([]);
+  });
+
   it("does not let the AI agree on the client's behalf", async () => {
     const result = await chat().send(scripted(
       [call("create_booking", details())],

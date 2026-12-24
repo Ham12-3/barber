@@ -152,6 +152,27 @@ test("the chat is easy to find, and its links go when it is off", async ({ page,
   await owner.context().close();
 });
 
+test("a client can tap a suggestion instead of typing", async ({ page }) => {
+  await page.goto(`/s/${shop.slug}`);
+  const suggested = page.getByRole("group", { name: "Suggested replies" });
+  await expect(suggested.getByRole("button")).toHaveCount(6);
+  await expectAccessible(page);
+  await suggested.getByRole("button", { name: "When are you open?" }).click();
+  await expect(page.getByText("How can I help?")).toBeVisible();
+  await expect(page.getByRole("log").getByText("When are you open?")).toHaveCount(1);
+  await expect(suggested.getByRole("button", { name: "Where are you?" })).toBeVisible();
+
+  // They come back after a reload, and make way for the box that matters.
+  await page.reload();
+  await expect(suggested.getByRole("button", { name: "Where are you?" })).toBeVisible();
+  await suggested.getByRole("button", { name: "I'd like to book" }).click();
+  await expect(page.getByText("How can I help?")).toHaveCount(2);
+  await send(page, "Haircut tomorrow at 10 please");
+  await expect(suggested.getByRole("button")).toHaveText(["No, a different time"]);
+  await expectAccessible(page);
+  expect(await bookings()).toHaveLength(0);
+});
+
 test("starting again gives a clean chat", async ({ page }) => {
   await page.goto(`/s/${shop.slug}`);
   await send(page, "Hello");

@@ -6,6 +6,7 @@ import { AppointmentCard, Bubble, Event } from "@/components/chat-messages";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { greeting, LONGEST_MESSAGE, type ChatMessage, type ChatProblem, type ChatView } from "@/core/chat";
+import { ENQUIRIES } from "@/core/suggestions";
 
 const problems: Record<ChatProblem | "failed", string> = {
   too_many: "That's a lot of messages. Please wait a while, or use the booking form.",
@@ -33,6 +34,7 @@ export function ChatRoom({ slug, shopName, firstView }: { slug: string; shopName
   const messages = view?.messages ?? [];
   const last = messages.at(-1);
   const answering = sending !== null || (view?.answering ?? false);
+  const suggestions = answering ? [] : view?.suggestions ?? ENQUIRIES;
 
   useEffect(() => {
     if (messages.length > 0 || sending) end.current?.scrollIntoView({ block: "end" });
@@ -154,6 +156,13 @@ export function ChatRoom({ slug, shopName, firstView }: { slug: string; shopName
         ))}
         {sending && <Bubble mine>{sending}</Bubble>}
         {answering && !view?.paused && <Bubble mine={false}><span className="text-muted-foreground">Typing…</span></Bubble>}
+        {suggestions.length > 0 && (
+          <div role="group" aria-label="Suggested replies" className="flex flex-wrap gap-2">
+            {suggestions.map((text) => (
+              <Button key={text} variant="outline" className="rounded-full" disabled={working} onClick={() => void say(text)}>{text}</Button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="sticky bottom-0 border-t bg-background pt-3 pb-4">

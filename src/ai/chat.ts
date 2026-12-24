@@ -1,15 +1,17 @@
 import "server-only";
 import { LONGEST_MESSAGE, type ChatProblem, type ChatView } from "@/core/chat";
+import { suggest } from "@/core/suggestions";
 import { hasAiBudget } from "@/services/ai-usage";
 import {
   abandonTurn, findConversation, finishTurn, handOver, readChat, receiveMessage, startConversation,
 } from "@/services/conversations";
 import { checkCode } from "@/services/identity";
 import type { Later } from "@/services/later";
-import type { PublicShop } from "@/services/public-shop";
+import { listPublicServices, type PublicShop } from "@/services/public-shop";
 import { allowAttempt } from "@/services/rate-limit";
 import type { AskModel } from "./claude";
 import { answer } from "./receptionist";
+import type { ToolContext } from "./tools/tool";
 
 export type Visitor = {
   shop: PublicShop;
@@ -54,10 +56,17 @@ export async function sendMessage(ask: AskModel | null, visitor: Visitor, text: 
   if (turn) {
     try {
       if (!ask) return { ok: false, error: "closed" };
-      const reply = await answer(ask, turn, text, {
-        shop, shopId: shop.id, conversationId: id, address, now, later, cards: [], handedOver: false,
+      const context: ToolContext = {
+        shop, shopId: shop.id, conversationId: id, address, now, later, cards: [], handedOver: false, freeTimes: [],
+      };
+      // Looked up first, so nothing can fail between a booking and showing it.
+      const services = await listPublicServices(shop.id);
+      const reply = await answer(ask, turn, text, context);
+      const suggestions = suggest({
+        reply: reply.text, freeTimes: context.freeTimes, services: services.map((service) => service.name),
+        barbers: [...new Set(services.flatMap((service) => service.barbers.map((barber) => barber.name)))],
       });
-      await finishTurn(shop.id, id, turn.id, reply, now);
+      await finishTurn(shop.id, id, turn.id, { ...reply, suggestions }, now);
     } finally {
       // Does nothing after a normal finish.
       await abandonTurn(shop.id, id, turn.id);

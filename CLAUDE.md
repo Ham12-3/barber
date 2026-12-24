@@ -85,6 +85,7 @@ Keep this table matching `package.json`. First-time setup is in [README.md](READ
 - It hands over when asked, on a complaint or when unsure. It then stays silent in that conversation until the owner turns it back on.
 - Proposals are marked as shown only in `finishTurn` for web chat, and in `deliver` once a WhatsApp message has gone. That is what makes the client agree in a later message, so nothing else may set `shown_at`.
 - Sent-back thinking blocks must be unchanged within a turn and left out of finished turns.
+- Suggested replies come from `src/core/suggestions.ts`, using the shop's own services and the free times the tools returned. The AI never writes them. Tapping one only sends it as a message.
 - Tool errors must help it recover, for example "slot just taken, here are the next 3 available".
 
 **Results**

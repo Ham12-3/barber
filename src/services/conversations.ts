@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import type { TransactionSql } from "postgres";
 import { LONGEST_MESSAGE, type ChatMessage, type ChatView, type HandoverReason } from "@/core/chat";
+import { ENQUIRIES, stillUseful, suggestForCards } from "@/core/suggestions";
 import { asksToStop, whatsappHandover } from "@/core/whatsapp";
 import { asVisitor } from "@/db/context";
 import { env } from "@/env";
@@ -22,7 +23,7 @@ const MOST_TRIES = 3;
 
 /** A message exactly as it was sent to, or came from, the AI. */
 export type AiMessage = { role: "user" | "assistant"; content: unknown };
-type ToolData = { cards?: SavedCard[]; turn?: AiMessage[] };
+type ToolData = { cards?: SavedCard[]; turn?: AiMessage[]; suggestions?: string[] };
 
 /** The token lives only in the visitor's cookie. The database keeps a hash. */
 export async function startConversation(shopId: string, now: Date): Promise<{ id: string; token: string }> {
@@ -49,12 +50,19 @@ type ShownRow = Row & { undelivered: boolean };
 
 export async function readChat(shopId: string, conversationId: string, now: Date): Promise<ChatView> {
   return asVisitor(shopId, async (tx) => {
-    const [conversation] = await tx<Omit<ChatView, "messages">[]>`
+    const [conversation] = await tx<Omit<ChatView, "messages" | "suggestions">[]>`
       select ai_paused as paused, coalesce(verified_until > ${now}, false) as verified,
              coalesce(turn_until > ${now}, false) as answering
       from app.conversations where id = ${conversationId}`;
     if (!conversation) throw new Error("The conversation is missing");
-    return { ...conversation, messages: await readMessages(tx, shopId, conversationId, { links: true }) };
+    const messages = await readMessages(tx, shopId, conversationId, { links: true });
+    const [last] = await tx<{ author: string; suggestions: string[] | null }[]>`
+      select author, tool_data -> 'suggestions' as suggestions from app.messages
+      where conversation_id = ${conversationId} order by position desc limit 1`;
+    const saved = !last ? ENQUIRIES : last.author !== "ai" ? []
+      : suggestForCards(messages.at(-1)?.cards ?? []) ?? last.suggestions ?? [];
+    const said = messages.flatMap((message) => (message.author === "client" ? [message.text] : []));
+    return { ...conversation, messages, suggestions: conversation.paused ? [] : stillUseful(saved, said) };
   });
 }
 
@@ -182,7 +190,7 @@ export async function takeWaitingTurn(shopId: string, conversationId: string, no
   });
 }
 
-export type Reply = { text: string; cards: SavedCard[]; turn: AiMessage[] };
+export type Reply = { text: string; cards: SavedCard[]; turn: AiMessage[]; suggestions?: string[] };
 
 /**
  * Saves the AI's answer and lets the next message in. On WhatsApp, "upTo" is the
@@ -205,7 +213,9 @@ export async function finishTurn(
     const text = conversation.paused ? "" : reply.text;
     const cards = conversation.paused ? reply.cards.filter((card) => card.kind === "done") : reply.cards;
     if (!text && cards.length === 0) return;
-    const id = await insertMessage(tx, shopId, conversationId, "ai", text, { cards, turn: reply.turn });
+    const id = await insertMessage(tx, shopId, conversationId, "ai", text, {
+      cards, turn: reply.turn, ...(reply.suggestions ? { suggestions: reply.suggestions } : {}),
+    });
     if (conversation.channel === "whatsapp") await queueWhatsApp(tx, shopId, id, now);
     const shown = cards.flatMap((card) => (card.kind === "proposal" ? [card.proposalId] : []));
     // On WhatsApp that waits until the message has gone. See deliver().

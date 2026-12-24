@@ -41,6 +41,8 @@ export type ChatView = {
   verified: boolean;
   /** A reply is on its way, for example after reloading the page. */
   answering: boolean;
+  /** Replies they can tap instead of typing. See src/core/suggestions.ts. */
+  suggestions: string[];
 };
 
 /** Why a message, code or button press didn't work. */
