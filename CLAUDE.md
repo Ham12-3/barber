@@ -4,7 +4,7 @@ An AI front desk for UK barber shops. Its one job is to keep the chairs full. Cl
 
 The design, schema, defaults and costs are in [docs/PLAN.md](docs/PLAN.md). Read the relevant section before starting a phase. If the code needs to differ from the plan, say so and update the plan in the same commit.
 
-**Current state:** phases 1 (setup, schema, row level security, login, seed data), 2 (shop settings, barbers, hours, staff logins, availability), 3 (booking logic, online form, day view, walk-ins), 4 (AI receptionist, one-time codes, handover), 5 (booking emails, manage links, waitlist, cancellation filler) and 6 (win-back, results, client data export and deletion) are finished. 34 live conversations passed once on Claude Opus 5.6 before phase 5 gave the AI `join_waitlist`; they and the 2 new waitlist ones have not been run since. Win-back drafts have only been tested with a stand-in for the AI. The cheaper models are untested. Phase 7 is next. Update this line when a phase is finished.
+**Current state:** phases 1 (setup, schema, row level security, login, seed data), 2 (shop settings, barbers, hours, staff logins, availability), 3 (booking logic, online form, day view, walk-ins), 4 (AI receptionist, one-time codes, handover), 5 (booking emails, manage links, waitlist, cancellation filler), 6 (win-back, results, client data export and deletion) and 7 (real email, WhatsApp, security review) are finished. **It has not been deployed**, and real Resend, Meta and hosted Supabase have never been called; [docs/DEPLOY.md](docs/DEPLOY.md) has the steps. 34 live conversations passed once on Claude Opus 5.6 before phase 5 gave the AI `join_waitlist`; they and the 2 new waitlist ones have not been run since. Win-back drafts have only been tested with a stand-in for the AI. The WhatsApp version of the prompt has never met the real AI. The cheaper models are untested. Update this line when a phase is finished.
 
 ## Commands
 
@@ -23,6 +23,10 @@ Keep this table matching `package.json`. First-time setup is in [README.md](READ
 | `pnpm test:integration` | Tests against the local database, including races and shop separation |
 | `pnpm test:e2e` | Playwright browser tests, with a stand-in for the AI. Needs the seed data |
 | `pnpm test:conversations` | Live AI conversations, saved with their cost in `.live-ai`. Needs `ANTHROPIC_API_KEY` in `.env.local`. Costs money, so ask before running |
+| `pnpm whatsapp:pretend "text"` | Send the running local app a signed WhatsApp message. Uses the real AI if a key is set |
+| `pnpm shop:add` | Add a shop and invite its owner. Hosted, or `--local` |
+| `pnpm whatsapp:connect` | Connect a shop's WhatsApp number. Hosted, or `--local` |
+| `pnpm whatsapp:templates` | Show, or with `send` submit, the message templates to Meta |
 | `pnpm check` | Type check, lint, unit and integration tests |
 
 ## Rules that must not be broken
@@ -72,7 +76,8 @@ Keep this table matching `package.json`. First-time setup is in [README.md](READ
 
 **Messaging**
 - After a change that causes an email or frees a slot, call `workSoon(shopId)`. The scheduled job is the safety net.
-- Use the fake local provider until phase 7. Its inbox page shows one-time codes, so it must be impossible to open in production.
+- With a local database every message goes to the fake provider. Its inbox page shows one-time codes, so it must be impossible to open in production.
+- A sender throws `SendError`, which says whether a retry is safe. Never retry an `unknown` WhatsApp message: Meta can't spot a repeat.
 
 **AI receptionist**
 - It says it is an AI assistant in its first message.
@@ -85,11 +90,14 @@ Keep this table matching `package.json`. First-time setup is in [README.md](READ
 **Results**
 - Count a booking only if it links to a specific AI conversation, waitlist offer or win-back message. Never estimate. Each booking gets at most one credit.
 
-**WhatsApp (phase 7)**
+**WhatsApp**
 - Use Meta's Cloud API directly. No resellers, and no unofficial libraries such as Baileys, WAHA or whatsapp-web.js.
 - Verify every webhook signature, and make repeated webhooks harmless.
 - Identity is the sender's number from a verified webhook, matched only within the same shop. Never merge records using a phone number typed into web chat.
 - Use approved templates outside the 24-hour window. Track message counts and cost per shop, with a monthly limit.
+- A person is `whatsapp_user`, Meta's id for them. Their number can change hands, so it only says where to send.
+- Changing the wording of a template means a new number in `templateId` and approval by Meta again.
+- Send through `queueWhatsApp` or the booking trigger, never straight from a service. STOP is checked in `app.client_address`.
 
 ## Not in version 1
 
@@ -111,7 +119,7 @@ SMS, Twilio, voice calls, deposits and payments, haircut previews, social media 
 **Database**
 - Change the schema only through a new file in `supabase/migrations`. Never edit a migration that has been merged.
 - Tables live in the private `app` schema. Every shop-owned table has `shop_id`, row level security, and foreign keys that include `shop_id`.
-- Run queries only through the helpers in `src/db`, which set the role and shop for each transaction. Never use the Supabase service key for normal app work. Its only use is `src/auth/admin.ts`, to add and remove staff logins.
+- Run queries only through the helpers in `src/db`, which set the role and shop for each transaction. Never use the Supabase service key for normal app work. Its only uses are in `src/auth/admin.ts`: to add and remove staff logins, and to pass on a visitor's IP address when they sign in. The setup commands in `scripts` run by hand and may use it too.
 - Use parameterised SQL only.
 - Save outgoing messages in the same transaction as the change that caused them.
 

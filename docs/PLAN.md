@@ -1,6 +1,6 @@
 # ChairFull: version 1 plan
 
-Status: **approved**. Written 24 December 2026. Phases 1 to 6 are built; phase 7 is next. 34 live AI conversations passed on Claude Opus 5.6 on 24 December 2026, in one run, before phase 5 added the waitlist tool. They have not been run since.
+Status: **approved**. Written 24 December 2026. All 7 phases are built. It has not been deployed: see [DEPLOY.md](DEPLOY.md). 34 live AI conversations passed on Claude Opus 5.6 on 24 December 2026, in one run, before phase 5 added the waitlist tool. They have not been run since.
 
 ## 1. Decisions already made
 
@@ -55,7 +55,8 @@ Every table has `id`, `shop_id` and `created_at` unless noted. Foreign keys incl
 | Table | Main columns | Notes |
 |---|---|---|
 | `clients` | name, email, anonymised_at | Email is unique within a shop, ignoring case |
-| `client_channels` | client_id, kind, address, verified_at | Holds verified WhatsApp numbers in phase 7 |
+| `client_channels` | client_id, channel, address, provider_user_id, verified_at | WhatsApp numbers proved by a signed webhook, with Meta's own id for the person |
+| `whatsapp_numbers` | shop_id, phone_number_id, display_number | Decides which shop a webhook is for. Owners can only read it |
 | `bookings` | client_id, barber_id, service_id, starts_at, ends_at, status, price_pence, name_on_booking, source, credited_to, conversation_id, slot_offer_id, winback_message_id, finished_at, request_key, marketing_requested | Client is optional, for walk-ins |
 | `busy_periods` | barber_id, during, kind, booking_id, slot_offer_id, time_off_id | **Double-booking guard**, see below |
 | `booking_links` | booking_id, token_hash, by_email, expires_at | Opens one booking only. `by_email` means the link proves the address |
@@ -124,7 +125,7 @@ Moving and cancelling work the same way, and also need a verified client.
 - This needs Supabase's secret key on the server. It is used in one file, and its role has no access to the `app` schema, so it cannot read shop data.
 - Links last an hour and work once. Opening one changes nothing until a password is saved.
 - Owners cannot write to `shop_members`. Three database functions check ownership, so no owner can create another owner or take a login from another shop.
-- For phase 7: send login emails through Resend, and forward each visitor's IP address to Supabase Auth. Without that, all sign-ins share one rate limit.
+- When hosted, Supabase Auth sends login emails through Resend. Sign-ins and password resets pass on the visitor's IP address, so shops don't share one rate limit. Supabase accepts that only with the secret key, so this is the key's second use. Both are in `src/auth/admin.ts`.
 
 **Bookings** (built in phase 3)
 - Every booking locks the barber's row, checks everything again, then saves. If the time has gone, the client gets the next 3 free times.
@@ -135,7 +136,7 @@ Moving and cancelling work the same way, and also need a verified client.
 - Staff can book at short notice and any distance ahead, but inside working hours. Walk-ins start now and may be outside hours or in a break. Neither can overlap another booking or time off.
 - Marking a booking done early, or as a no-show, frees the rest of its time. Both can be undone unless someone else has taken it. Cancelling cannot be undone.
 - Barbers can add, move, mark and cancel bookings in their own chair only. They change bookings through database functions, never the table.
-- For phase 7: confirm the host sets `x-forwarded-for` itself, because the address limit depends on it.
+- The address limit depends on `x-forwarded-for`. Vercel sets it itself and drops whatever the visitor sent. Another host would need checking.
 
 **Chat** (built in phase 4)
 - The page greets first with fixed text saying it is an AI assistant. The exact booking details, and the "Yes" button, come from the database, not from the AI's words.
@@ -161,7 +162,7 @@ Moving and cancelling work the same way, and also need a verified client.
 - Emails never include the name typed on the form, because anyone could use it to send a stranger a message of their choice.
 - `/b/[token]` can move or cancel that one booking until the shop's limit, 2 hours before by default. Opening it changes nothing. Each booking can be changed 10 times an hour.
 - The page asks about marketing only when opened from the email, because that proves the address. It is a choice on a page rather than a request in the email, since asking for consent by email can itself count as marketing.
-- For phase 7: private links appear in web addresses, so check what the host's request logs keep.
+- Private links appear in web addresses, so Vercel's request logs hold them and anyone in the Vercel team could open one. Keep that team small.
 
 **Cancellation filler** (built in phase 5)
 - Clients join from the booking form or the chat, up to 3 places per email. They leave through an emailed link at `/waiting/[token]`. Owners see everyone waiting at `/waitlist`.
@@ -182,7 +183,27 @@ Moving and cancelling work the same way, and also need a verified client.
 - "Not this time" hides a client for 30 days.
 - The link goes to the booking form, not the chat. A booking is credited only if it is made through that link, within 30 days, by the same client, and the message hasn't already won one.
 - `/unsubscribe/[token]` needs a button press, works from the next moment and never expires. Owners can turn marketing off for a client but never on.
-- For phase 7: add the one-click `List-Unsubscribe` header, which large mail providers expect.
+- Win-back emails carry the one-click `List-Unsubscribe` header (RFC 8058). It posts to `/api/unsubscribe/[token]`, which gives the same answer for a real or made-up link.
+
+**Real email** (built in phase 7)
+- Resend, through plain web requests with no extra package. Each message has a key, so a retry within a day can't send twice.
+- With a database on your own computer, everything goes to the development inbox. With a hosted one, the app won't start without real email settings, or with any of the public example secrets.
+
+**WhatsApp** (built in phase 7)
+- Off unless all three Meta settings are present. Everything else works without it.
+- Nothing in a webhook is read until its signature is checked against the exact bytes. Each message id is saved with the message, so a repeat does nothing, even at the same moment.
+- Meta's id for the person says who they are, and the shop's own number says which shop. If a phone number passes to someone new, the old client's bookings and messages don't follow it.
+- WhatsApp and website clients are never joined, even with the same name. So a booking made on the website can't be changed from WhatsApp; the assistant points to the link in the email.
+- The assistant has its own tool list there, with no codes and no email address. Its fixed first line says it is an AI. Several quick messages are answered together.
+- If an answer fails, the scheduled job tries again and then hands over to the owner.
+- Within 24 hours of the client's last message we send ordinary text. After that only the six approved templates in `src/core/whatsapp.ts`, and the owner can't reply until the client writes again.
+- STOP ends every message we start, reminders included, and takes them off the waitlist. START undoes it. They can still ask us things.
+- Meta can't recognise a repeat, so a message that may have gone is never sent again. It shows as not delivered.
+- Each message sets aside Meta's price before it goes, and is corrected when Meta reports the real one. The limit is £20 a month per shop. The assistant stops at 90% of it, so reminders and the owner's replies still go.
+- Win-back messages stay email only.
+
+**Security headers** (built in phase 7)
+- A content security policy, no framing, HTTPS only, and private links are never passed to other sites. Scripts written into the page are allowed, because Next.js needs them; blocking them would mean building every page on each visit.
 
 **Results and costs** (built in phase 6)
 - `/results` shows a month at a time. A booking belongs to the month of its appointment. Its value counts only once it is marked done; bookings to come are shown apart, and missed or cancelled ones are not counted.
@@ -216,7 +237,7 @@ src/
     (staff)/clients/       overdue clients, win-back, export and deletion
     (staff)/results/       the month's results and costs
     dev/inbox/             fake messages, disabled in production
-    api/jobs/tick/  api/webhooks/whatsapp/
+    api/jobs/tick/  api/webhooks/whatsapp/  api/unsubscribe/[token]/
   core/                    plain logic, no database or network
     availability/  time/  money/  winback/  waitlist/
   services/                bookings, clients, waitlist, winback, reporting
@@ -225,6 +246,7 @@ src/
   messaging/               adapter interface; fake, email, whatsapp
   db/                      connection, roles, generated types
   components/
+scripts/                   add a shop, connect WhatsApp, send templates
 supabase/
   migrations/  seed/
 tests/
@@ -288,15 +310,15 @@ My estimate assumes 300 conversations a month. Each has about 12 AI calls, 66,00
 
 Plan: build on Opus 5.6, then run the same conversation tests on the two cheaper models. Opus passed 34 of 34 on 24 December 2026, but that run's cost was not recorded, so the figures above are still estimates. Later runs save it in `.live-ai`. You then choose using pass rates and measured cost. A full live test run on Opus should cost about $3.
 
-### WhatsApp, per shop, from phase 7
+### WhatsApp, per shop
 
-| Message | Reported UK price |
+| Message | UK price |
 |---|---|
 | First 1,000 replies a month | Free |
 | Further replies, confirmations and reminders | £0.0159 each |
-| Win-back (marketing) | £0.0458 each |
+| Marketing, if Meta classes the waitlist offer that way | £0.0458 each |
 
-Example: 1,600 replies, 400 confirmations or reminders and 20 win-backs cost about £17. The free allowance comes from Meta's own page. The prices come from third-party guides quoting Meta's rate card, so I will confirm them with Meta before phase 7.
+Example: 1,600 replies and 400 confirmations or reminders cost about £16. These come from Meta's own rate card for 1 October 2026. Numbers outside the UK are counted at the dearest rate on it, £0.0397.
 
 ## 9. Main risks
 
@@ -309,14 +331,13 @@ Example: 1,600 replies, 400 confirmations or reminders and 20 win-backs cost abo
 | Emails read too late for short offers | Short expiry, 3 people at most, then public sale | Late gaps will often stay empty until WhatsApp |
 | Few clients tick the marketing box | Clear wording at booking | Win-back results may start small |
 | Handover missed by a busy shop | Email to the owner; client can still use the form | Depends on the owner replying |
-| Meta delays or changes its rules | Email launches alone | WhatsApp date is outside our control |
+| Meta delays or changes its rules | Email launches alone | WhatsApp date is outside our control. Meta's terms bar products that are mainly an AI assistant, and Meta alone decides what counts |
 | Personal data | Minimal fields, export, deletion, 6-month chat limit | You need a privacy notice and data agreements before launch |
 
 ## 10. What I need from you
 
-- **Now:** the go-ahead for phase 7.
 - **Before launch:** Claude Opus 5.6 needs Anthropic to keep chats for 30 days, so the privacy notice must say so.
-- **Phase 7:** Vercel, Supabase and Resend accounts, a domain name and, for WhatsApp, a Meta business account and phone number.
+- **To deploy:** Vercel Pro, Supabase Pro and Resend, a domain name and, for WhatsApp, a Meta business account and phone number. [DEPLOY.md](DEPLOY.md) has every step.
 
 I will ask before adding any paid service or major dependency not listed here.
 
@@ -326,4 +347,4 @@ I will ask before adding any paid service or major dependency not listed here.
 - [Vercel pricing](https://vercel.com/pricing), [terms](https://vercel.com/legal/terms), [cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Schedules limits](https://vercel.com/docs/schedules/limits)
 - [Supabase pricing](https://supabase.com/pricing), [project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
 - [Resend pricing](https://resend.com/pricing)
-- [Meta WhatsApp pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing.md), [UK prices as reported by allset.chat](https://www.allset.chat/guides/whatsapp-business-pricing-uk)
+- [Meta WhatsApp pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing.md), [Meta's terms](https://www.facebook.com/legal/Meta-Terms-for-WhatsApp-Business-Platform)
