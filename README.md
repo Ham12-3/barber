@@ -2,7 +2,7 @@
 
 An AI front desk for UK barber shops. See the [plan](docs/PLAN.md) for the design and [CLAUDE.md](CLAUDE.md) for the rules and commands.
 
-**Working so far (phases 1 to 5):** the AI receptionist, one-time codes, handover to the owner's inbox, online booking, booking emails with a link to move or cancel, the waitlist, offering cancelled times to it, the barber's day view, walk-ins and phone bookings, staff login and invitations, and shop settings. No emails are really sent to clients yet.
+**Working so far (phases 1 to 6):** the AI receptionist, one-time codes, handover to the owner's inbox, online booking, booking emails with a link to move or cancel, the waitlist, offering cancelled times to it, the barber's day view, walk-ins and phone bookings, win-back messages, monthly results and costs, downloading or deleting a client's data, staff login and invitations, and shop settings. No emails are really sent to clients yet.
 
 Clients of the sample shop chat and book at <http://localhost:3000/s/northgate-barbers>.
 
@@ -36,7 +36,7 @@ Reminders and waitlist offers are sent by a scheduled job. Under `pnpm dev` the 
 
 | Email | Sees |
 |---|---|
-| `owner@example.com` | Every barber's bookings today, the inbox, free times and settings |
+| `owner@example.com` | Every barber's bookings today, the inbox, clients, results and settings |
 | `marcus@example.com`, `yusuf@example.com`, `dani@example.com` | Only their own bookings today |
 
 They share one password: `SEED_STAFF_PASSWORD` in `.env.local`. Resetting the database replaces these logins, so sign in again afterwards.
