@@ -40,11 +40,13 @@ export function ownDiary(tx: TransactionSql): CalendarPort {
         select app.staff_set_booking_status(${bookingId}, ${status}, ${now}) as answer`;
       return row?.answer ?? "not_found";
     },
-    async changeForClient(conversationId, bookingId, now, to) {
+    async changeForClient(proof, bookingId, now, to) {
+      const change = tx`${now}, ${to?.barber_id ?? null}, ${to?.starts_at ?? null}, ${to?.ends_at ?? null},
+        ${to?.price_pence ?? null}`;
       const [row] = await tx<{ answer: ClientAnswer }[]>`
-        select app.client_change_booking(
-          ${conversationId}, ${bookingId}, ${now}, ${to?.barber_id ?? null}, ${to?.starts_at ?? null},
-          ${to?.ends_at ?? null}, ${to?.price_pence ?? null}) as answer`;
+        select ${"conversationId" in proof
+          ? tx`app.client_change_booking(${proof.conversationId}, ${bookingId}, ${change})`
+          : tx`app.link_change_booking(${proof.linkHash}, ${change})`} as answer`;
       return row?.answer ?? "not_found";
     },
   };

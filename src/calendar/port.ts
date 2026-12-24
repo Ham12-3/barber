@@ -16,6 +16,7 @@ export type NewBooking = Busy & {
   source: Enums["booking_source"];
   credited_to?: Enums["booking_credit"];
   conversation_id?: string;
+  slot_offer_id?: string;
   marketing_requested?: boolean;
   request_key?: string;
 };
@@ -44,10 +45,11 @@ export type CalendarPort = {
   setStatus(bookingId: string, status: Enums["booking_status"], now: Date): Promise<StatusAnswer>;
   /**
    * A client moving their own booking, or cancelling it when "to" is null. The
-   * diary itself checks that this chat has proved whose booking it is.
+   * diary itself checks the proof: a chat that has verified whose booking it is,
+   * or the hash of the booking's own private link.
    */
   changeForClient(
-    conversationId: string, bookingId: string, now: Date,
+    proof: { conversationId: string } | { linkHash: string }, bookingId: string, now: Date,
     to: (Busy & { barber_id: string; price_pence: number }) | null,
   ): Promise<ClientAnswer>;
 };

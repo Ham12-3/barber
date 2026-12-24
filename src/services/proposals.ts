@@ -7,9 +7,10 @@ import type { Slot } from "@/core/availability";
 import type { Appointment } from "@/core/chat";
 import { londonDate } from "@/core/time";
 import { asVisitor } from "@/db/context";
-import { availabilityIn, findAvailability } from "./availability";
+import { findAvailability } from "./availability";
 import { bookingToken, bookOnline, nextFree } from "./bookings";
 import { verifiedClient } from "./identity";
+import { moveTarget, slotAt } from "./move-target";
 
 /**
  * Changes asked for in chat, in two steps. The first saves exactly what the
@@ -137,26 +138,6 @@ export async function proposeCancel(chat: Chat, bookingId: string): Promise<Prop
   });
 }
 
-/**
- * Where a booking could move to. With the same barber it keeps its agreed price
- * and length. Another barber's own price and length apply.
- */
-async function moveTarget(
-  tx: TransactionSql, booking: OwnBooking, barberId: string, startsAt: Date, now: Date,
-): Promise<{ ok: true; slot: Slot } | { ok: false; error: "slot_taken"; next: Slot[] } | { ok: false; error: "not_offered" }> {
-  const sameBarber = barberId === booking.barber_id;
-  const query = {
-    serviceId: booking.service_id, barberId, from: londonDate(startsAt), moving: sameBarber ? booking : undefined,
-  };
-  const free = await availabilityIn(tx, { ...query, days: 1 }, now);
-  if (!free.ok) return free;
-  const slot = slotAt(free.days, startsAt);
-  if (slot) return { ok: true, slot: sameBarber ? { ...slot, price_pence: booking.price_pence } : slot };
-  const later = await availabilityIn(tx, { ...query, days: 14 }, now);
-  const next = later.ok ? later.days.flatMap((day) => day.slots).filter((item) => item.starts_at >= startsAt) : [];
-  return { ok: false, error: "slot_taken", next: next.slice(0, 3) };
-}
-
 type ConfirmProblem =
   | "unknown" | "not_shown" | "expired" | "refused" | "not_offered" | "price_changed"
   | Exclude<ClientAnswer, "ok">;
@@ -205,7 +186,7 @@ export async function confirmProposal(chat: Chat, action: Action, proposalId: st
       if (target.slot.price_pence !== details.appointment.price_pence) return { ok: false, error: "price_changed" };
       to = target.slot;
     }
-    const answer = await ownDiary(tx).changeForClient(conversationId, bookingId, now, to);
+    const answer = await ownDiary(tx).changeForClient({ conversationId }, bookingId, now, to);
     if (answer !== "ok") return { ok: false, error: answer };
     await tx`update app.booking_proposals set used_at = ${now} where id = ${proposalId}`;
     await tx`
@@ -235,9 +216,6 @@ export const linkForProposal = (shopId: string, proposal: Proposal) =>
   proposal.action === "book" ? `/b/${bookingToken(shopId, bookingRequest(proposal))}` : null;
 
 export const parseDetails = (details: unknown): ProposalDetails => savedDetails.parse(details);
-
-const slotAt = (days: { slots: Slot[] }[], startsAt: Date) =>
-  days.flatMap((day) => day.slots).find((slot) => slot.starts_at.getTime() === startsAt.getTime());
 
 const summary = (booking: OwnBooking): Appointment => ({
   service: booking.service, barber: booking.barber, price_pence: booking.price_pence,

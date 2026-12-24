@@ -149,6 +149,7 @@ export type Database = {
       booking_links: {
         Row: {
           booking_id: string;
+          by_email: boolean;
           created_at: string;
           expires_at: string;
           id: string;
@@ -158,6 +159,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           booking_id: string;
+          by_email?: boolean;
           created_at?: string;
           expires_at: string;
           id?: string;
@@ -166,6 +168,7 @@ export type Database = {
         };
         Update: {
           booking_id?: string;
+          by_email?: boolean;
           created_at?: string;
           expires_at?: string;
           id?: string;
@@ -651,6 +654,62 @@ export type Database = {
           },
         ];
       };
+      freed_slots: {
+        Row: {
+          barber_id: string;
+          booking_id: string;
+          created_at: string;
+          done_at: string | null;
+          ends_at: string;
+          id: string;
+          shop_id: string;
+          starts_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          barber_id: string;
+          booking_id: string;
+          created_at?: string;
+          done_at?: string | null;
+          ends_at: string;
+          id?: string;
+          shop_id: string;
+          starts_at: string;
+        };
+        Update: {
+          barber_id?: string;
+          booking_id?: string;
+          created_at?: string;
+          done_at?: string | null;
+          ends_at?: string;
+          id?: string;
+          shop_id?: string;
+          starts_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "freed_slots_shop_id_barber_id_fkey";
+            columns: ["shop_id", "barber_id"];
+            isOneToOne: false;
+            referencedRelation: "barbers";
+            referencedColumns: ["shop_id", "id"];
+          },
+          {
+            foreignKeyName: "freed_slots_shop_id_booking_id_fkey";
+            columns: ["shop_id", "booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["shop_id", "id"];
+          },
+          {
+            foreignKeyName: "freed_slots_shop_id_fkey";
+            columns: ["shop_id"];
+            isOneToOne: false;
+            referencedRelation: "shops";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       marketing_suppressions: {
         Row: {
           created_at: string;
@@ -748,14 +807,16 @@ export type Database = {
           send_after: string;
           sent_at: string | null;
           shop_id: string;
+          slot_offer_id: string | null;
           status: Database["app"]["Enums"]["delivery_status"];
           subject: string;
           to_address: string;
+          waitlist_entry_id: string | null;
         };
         ComputedFields: never;
         Insert: {
           attempts?: number;
-          body: string;
+          body?: string;
           booking_id?: string | null;
           channel?: Database["app"]["Enums"]["delivery_channel"];
           client_id?: string | null;
@@ -767,9 +828,11 @@ export type Database = {
           send_after?: string;
           sent_at?: string | null;
           shop_id: string;
+          slot_offer_id?: string | null;
           status?: Database["app"]["Enums"]["delivery_status"];
           subject?: string;
           to_address: string;
+          waitlist_entry_id?: string | null;
         };
         Update: {
           attempts?: number;
@@ -785,9 +848,11 @@ export type Database = {
           send_after?: string;
           sent_at?: string | null;
           shop_id?: string;
+          slot_offer_id?: string | null;
           status?: Database["app"]["Enums"]["delivery_status"];
           subject?: string;
           to_address?: string;
+          waitlist_entry_id?: string | null;
         };
         Relationships: [
           {
@@ -810,6 +875,20 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "shops";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "outbound_messages_shop_id_slot_offer_id_fkey";
+            columns: ["shop_id", "slot_offer_id"];
+            isOneToOne: false;
+            referencedRelation: "slot_offers";
+            referencedColumns: ["shop_id", "id"];
+          },
+          {
+            foreignKeyName: "outbound_messages_shop_id_waitlist_entry_id_fkey";
+            columns: ["shop_id", "waitlist_entry_id"];
+            isOneToOne: false;
+            referencedRelation: "waitlist_entries";
+            referencedColumns: ["shop_id", "id"];
           },
         ];
       };
@@ -993,7 +1072,9 @@ export type Database = {
           ends_at: string;
           expires_at: string;
           freed_by_booking_id: string | null;
+          freed_slot_id: string | null;
           id: string;
+          price_pence: number;
           round: number;
           shop_id: string;
           starts_at: string;
@@ -1008,7 +1089,9 @@ export type Database = {
           ends_at: string;
           expires_at: string;
           freed_by_booking_id?: string | null;
+          freed_slot_id?: string | null;
           id?: string;
+          price_pence: number;
           round?: number;
           shop_id: string;
           starts_at: string;
@@ -1022,7 +1105,9 @@ export type Database = {
           ends_at?: string;
           expires_at?: string;
           freed_by_booking_id?: string | null;
+          freed_slot_id?: string | null;
           id?: string;
+          price_pence?: number;
           round?: number;
           shop_id?: string;
           starts_at?: string;
@@ -1050,6 +1135,13 @@ export type Database = {
             columns: ["shop_id", "freed_by_booking_id"];
             isOneToOne: false;
             referencedRelation: "bookings";
+            referencedColumns: ["shop_id", "id"];
+          },
+          {
+            foreignKeyName: "slot_offers_shop_id_freed_slot_id_fkey";
+            columns: ["shop_id", "freed_slot_id"];
+            isOneToOne: false;
+            referencedRelation: "freed_slots";
             referencedColumns: ["shop_id", "id"];
           },
           {
@@ -1233,10 +1325,12 @@ export type Database = {
           from_date: string;
           id: string;
           latest_time: string;
+          name: string | null;
           service_id: string;
           shop_id: string;
           status: Database["app"]["Enums"]["waitlist_status"];
           to_date: string;
+          token_hash: string | null;
           weekdays: number[];
         };
         ComputedFields: never;
@@ -1248,10 +1342,12 @@ export type Database = {
           from_date: string;
           id?: string;
           latest_time: string;
+          name?: string | null;
           service_id: string;
           shop_id: string;
           status?: Database["app"]["Enums"]["waitlist_status"];
           to_date: string;
+          token_hash?: string | null;
           weekdays: number[];
         };
         Update: {
@@ -1262,10 +1358,12 @@ export type Database = {
           from_date?: string;
           id?: string;
           latest_time?: string;
+          name?: string | null;
           service_id?: string;
           shop_id?: string;
           status?: Database["app"]["Enums"]["waitlist_status"];
           to_date?: string;
+          token_hash?: string | null;
           weekdays?: number[];
         };
         Relationships: [
@@ -1455,6 +1553,17 @@ export type Database = {
         Returns: boolean;
       };
       all_shop_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      apply_client_change: {
+        Args: {
+          at_time: string;
+          booking: string;
+          new_end: string;
+          new_pence: number;
+          new_start: string;
+          to_barber: string;
+        };
+        Returns: string;
+      };
       barber_logins: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1481,6 +1590,17 @@ export type Database = {
         Returns: string;
       };
       current_shop_id: { Args: Record<PropertyKey, never>; Returns: string };
+      link_change_booking: {
+        Args: {
+          at_time: string;
+          link_hash: string;
+          new_end?: string;
+          new_pence?: number;
+          new_start?: string;
+          to_barber?: string;
+        };
+        Returns: string;
+      };
       lock_barbers: { Args: { wanted: string[] }; Returns: boolean };
       member_shop_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       own_barber_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
@@ -1500,7 +1620,12 @@ export type Database = {
         Args: { wanted_hash: string };
         Returns: string;
       };
+      shop_id_for_offer: { Args: { wanted_hash: string }; Returns: string };
       shop_id_for_slug: { Args: { wanted: string }; Returns: string };
+      shop_id_for_waitlist_link: {
+        Args: { wanted_hash: string };
+        Returns: string;
+      };
       staff_move_booking: {
         Args: {
           booking: string;

@@ -3,8 +3,9 @@ import type { TransactionSql } from "postgres";
 import { isClash, ownDiary } from "@/calendar/own-diary";
 import type { Slot } from "@/core/availability";
 import { londonDate } from "@/core/time";
-import { asVisitor, beforeShop } from "@/db/context";
+import { asVisitor } from "@/db/context";
 import { availabilityIn, findAvailability } from "./availability";
+import { LINK_DAYS_AFTER } from "./links";
 import { allowAttempt } from "./rate-limit";
 import type { Result } from "./result";
 import { hashToken, keyedHash } from "./secrets";
@@ -12,7 +13,6 @@ import { hashToken, keyedHash } from "./secrets";
 /** Bookings made by clients themselves. Staff bookings are in staff-bookings.ts. */
 
 const MOST_UPCOMING = 3;
-const LINK_DAYS_AFTER = 7;
 /** Generous, because a whole shop or phone network can share one address. */
 const HOURLY_PER_ADDRESS = 20;
 const HOURLY_PER_EMAIL = 6;
@@ -159,36 +159,4 @@ export async function nextFree(
 function asUuid(hash: Buffer): string {
   const hex = hash.toString("hex");
   return [hex.slice(0, 8), hex.slice(8, 12), `8${hex.slice(13, 16)}`, `8${hex.slice(17, 20)}`, hex.slice(20, 32)].join("-");
-}
-
-export type LinkedBooking = {
-  shop_name: string;
-  shop_slug: string;
-  shop_address: string;
-  service_name: string;
-  barber_name: string;
-  name_on_booking: string;
-  starts_at: Date;
-  ends_at: Date;
-  price_pence: number;
-  status: "confirmed" | "completed" | "no_show" | "cancelled";
-};
-
-/** The one booking a private link opens, or null if the link is wrong or old. */
-export async function findBookingByLink(token: string): Promise<LinkedBooking | null> {
-  const hash = hashToken(token);
-  const [found] = await beforeShop((tx) => tx<{ id: string | null }[]>`
-    select app.shop_id_for_booking_link(${hash}) as id`);
-  if (!found?.id) return null;
-  const [booking] = await asVisitor(found.id, (tx) => tx<LinkedBooking[]>`
-    select shop.name as shop_name, shop.slug as shop_slug, shop.address as shop_address,
-           s.name as service_name, br.display_name as barber_name,
-           b.name_on_booking, b.starts_at, b.ends_at, b.price_pence, b.status
-    from app.booking_links l
-    join app.bookings b on b.id = l.booking_id
-    join app.shops shop on shop.id = b.shop_id
-    join app.services s on s.id = b.service_id
-    join app.barbers br on br.id = b.barber_id
-    where l.token_hash = ${hash} and l.expires_at > now()`);
-  return booking ?? null;
 }

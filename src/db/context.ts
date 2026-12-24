@@ -39,6 +39,12 @@ export async function asJob<T>(shopId: string, work: Work<T>): Promise<T> {
   return run(work, "job_runner", "app.shop_id", uuid.parse(shopId));
 }
 
+/** Every shop's id, for a job to work through one at a time. It can read nothing else. */
+export async function listShopIds(): Promise<string[]> {
+  const rows = await run((tx) => tx<{ id: string }[]>`select app.all_shop_ids() as id`, "job_runner", "app.shop_id", "");
+  return rows.map((row) => row.id);
+}
+
 async function run<T>(
   work: Work<T>,
   role: "authenticated" | "shop_visitor" | "job_runner",

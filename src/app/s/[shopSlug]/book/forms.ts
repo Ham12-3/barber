@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-export const marketingWording = (shopName: string) =>
-  `Email me offers and reminders from ${shopName}. I can opt out at any time.`;
-
 export const bookingForm = z.object({
   service: z.uuid(),
   barber: z.uuid(),

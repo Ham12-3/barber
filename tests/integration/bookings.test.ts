@@ -4,7 +4,8 @@ import { londonInstant } from "@/core/time";
 import { pool } from "@/db/connection";
 import { asStaff, asVisitor } from "@/db/context";
 import { findAvailability } from "@/services/availability";
-import { bookOnline, findBookingByLink, type OnlineBooking } from "@/services/bookings";
+import { findBookingByLink } from "@/services/booking-links";
+import { bookOnline, type OnlineBooking } from "@/services/bookings";
 import { findPublicShop, listPublicServices } from "@/services/public-shop";
 import {
   addWalkIn, bookForClient, getBooking, markBooking, moveBooking, type StaffBooking,

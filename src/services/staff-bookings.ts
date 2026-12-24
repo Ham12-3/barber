@@ -129,12 +129,15 @@ export type BookingDetail = {
   source: Database["app"]["Enums"]["booking_source"];
   /** Always null for a barber, because the database hides client records. */
   client_email: string | null;
+  /** Whether changes are emailed. Safe for a barber to know. */
+  has_client: boolean;
 };
 
 export async function getBooking(staff: StaffScope, bookingId: string): Promise<BookingDetail | null> {
   const [booking] = await asStaff(staff.user_id, (tx) => tx<BookingDetail[]>`
     select b.id, b.barber_id, br.display_name as barber_name, b.service_id, s.name as service_name,
-           b.starts_at, b.ends_at, b.status, b.price_pence, b.name_on_booking, b.source, c.email as client_email
+           b.starts_at, b.ends_at, b.status, b.price_pence, b.name_on_booking, b.source, c.email as client_email,
+           b.client_id is not null as has_client
     from app.bookings b
     join app.barbers br on br.id = b.barber_id
     join app.services s on s.id = b.service_id

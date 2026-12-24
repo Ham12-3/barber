@@ -7,7 +7,7 @@ import { londonInstant } from "@/core/time";
 import { pool } from "@/db/connection";
 import { asStaff, asVisitor } from "@/db/context";
 import { reserveAiCost } from "@/services/ai-usage";
-import { findBookingByLink } from "@/services/bookings";
+import { findBookingByLink } from "@/services/booking-links";
 import { countWaiting, listConversations, readConversation, replyAsStaff, resumeAssistant } from "@/services/inbox";
 import { browser, createOpenShop, later, now, outbox, say, scripted, call, verify } from "./chat-helpers";
 import { admin, at, bookingRow, createShop, type TestShop } from "./fixtures";

@@ -9,7 +9,7 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset && pnpm db:seed",
-    "db:seed": "tsx --env-file=.env.local supabase/seed/run.ts",
+    "db:seed": "tsx --conditions=react-server --env-file=.env.local supabase/seed/run.ts",
     "db:types": "supabase gen types --lang typescript --schema app > src/db/types.ts && prettier --log-level warn --write src/db/types.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",

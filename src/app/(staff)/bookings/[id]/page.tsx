@@ -49,9 +49,13 @@ export default async function StaffBookingPage({ params }: PageProps<"/bookings/
               action={mark.bind(null, booking.id, "cancelled")} submit="Cancel booking" variant="destructive" large
               confirm={`Cancel ${booking.name_on_booking}'s booking? This can't be undone.`}
             />
-            <p className="text-sm text-muted-foreground">
-              ChairFull doesn&apos;t send messages yet, so tell the client yourself if you move or cancel this.
-            </p>
+            {!started && (
+              <p className="text-sm text-muted-foreground">
+                {booking.has_client
+                  ? "The client is emailed if you move or cancel this."
+                  : "There's no email for this client, so tell them yourself if you move or cancel this."}
+              </p>
+            )}
           </>
         )}
         {(booking.status === "completed" || booking.status === "no_show") && (

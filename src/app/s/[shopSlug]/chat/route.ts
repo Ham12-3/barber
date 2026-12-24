@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { z } from "zod";
+import { workSoon } from "@/app/soon";
 import { askForPerson, enterCode, openChat, sendMessage, type ChatResult, type Visitor } from "@/ai/chat";
 import { claude } from "@/ai/claude";
 import { LONGEST_MESSAGE, type ChatProblem } from "@/core/chat";
@@ -52,6 +53,7 @@ export async function POST(incoming: Request, { params }: RouteContext<"/s/[shop
       return Response.json({ view: null }, { headers: noStore });
   }
   if (!result.ok) return Response.json({ error: result.error }, { status: statuses[result.error], headers: noStore });
+  workSoon(shop.id);
   if (result.newToken) jar.set(CHAT_COOKIE, result.newToken, chatCookie(shop.slug));
   return Response.json({ view: result.view }, { headers: noStore });
 }

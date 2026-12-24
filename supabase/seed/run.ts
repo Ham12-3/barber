@@ -3,6 +3,8 @@ import { rm } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { addDays, weekdayOf } from "../../src/core/time";
+import { linkToken } from "../../src/services/links";
+import { hashToken } from "../../src/services/secrets";
 import { buildDiary, HISTORY_DAYS } from "./diary";
 import { barbers, clients, hoursFor, services, shop } from "./shop";
 
@@ -164,6 +166,21 @@ try {
         -- Local time first, then to UTC, so 09:00 is 09:00 on both sides of a clock change.
         select (row.date + make_interval(mins => row.start)) at time zone 'Europe/London' as starts_at
       ) as slot`;
+
+    // These clients booked days ago. Only their reminders are still to come.
+    await tx`delete from app.outbound_messages where shop_id = ${shopId} and kind = 'booking_confirmed'`;
+
+    // Four people waiting for a beard trim, which is short enough to fit any
+    // cancellation, so cancelling in the diary shows an offer going out.
+    await tx`insert into app.waitlist_entries ${tx([0, 1, 2, 3].map((index) => {
+      const id = randomUUID();
+      return {
+        id, shop_id: shopId, client_id: at(clientIds, index), token_hash: hashToken(linkToken("waitlist-link", id)),
+        service_id: lookup(serviceIds, "beard"), weekdays: [1, 2, 3, 4, 5, 6, 7],
+        earliest_time: "08:00", latest_time: "20:00", from_date: today, to_date: addDays(today, 14),
+        created_at: new Date(Date.now() - (4 - index) * 3_600_000),
+      };
+    }))}`;
 
     const count = (status: string) => diary.filter((row) => row.status === status).length;
     console.log(

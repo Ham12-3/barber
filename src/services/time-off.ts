@@ -78,6 +78,11 @@ async function add(staff: StaffScope, barberId: string | null, input: TimeOffInp
   try {
     await asStaff(staff.user_id, async (tx) => {
       const group = barberId ? null : randomUUID();
+      // A slot held for the waitlist gives way. A booking never does.
+      await tx`
+        update app.slot_offers set status = 'withdrawn'
+        where shop_id = ${staff.shop_id} and barber_id in ${tx(barbers)} and status = 'open'
+          and starts_at < ${ends} and ends_at > ${starts}`;
       await tx`insert into app.time_off ${tx(
         barbers.map((id) => ({
           shop_id: staff.shop_id, barber_id: id, starts_at: starts, ends_at: ends, reason, group_id: group,

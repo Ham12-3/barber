@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { workSoon } from "@/app/soon";
 import { homeFor, requireStaff, type Staff } from "@/auth/session";
 import { failed, invalid, saved, type FormState } from "@/core/form-state";
 import { formatTime, londonDate } from "@/core/time";
@@ -31,6 +32,7 @@ export async function mark(bookingId: string, status: string): Promise<FormState
   const wanted = forms.status.parse(status);
   const result = await markBooking(staff, forms.id.parse(bookingId), wanted, new Date());
   refresh();
+  workSoon(staff.shop_id);
   if (result.ok) return saved(wanted === "cancelled" ? "Cancelled." : "Saved.");
   if (result.error === "slot_taken") return failed("Someone else now has part of that time, so this can't be undone.");
   return failed(problems[result.error]);
@@ -44,6 +46,7 @@ export async function createBooking(_: FormState, form: FormData): Promise<FormS
   const result = await bookForClient(staff, { serviceId: service, barberId: barber, startsAt: at, name, email }, new Date());
   if (!result.ok) return failed(problems[result.error]);
   refresh();
+  workSoon(staff.shop_id);
   redirect(dayPage(staff, at));
 }
 
@@ -73,5 +76,6 @@ export async function moveTo(bookingId: string, _: FormState, form: FormData): P
   const result = await moveBooking(staff, id, { barberId: input.data.barber, startsAt: input.data.at }, new Date());
   if (!result.ok) return failed(problems[result.error]);
   refresh();
+  workSoon(staff.shop_id);
   redirect(`/bookings/${id}`);
 }

@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { workSoon } from "@/app/soon";
+import { marketingWording } from "@/core/consent";
 import { failed, invalid, type FormState } from "@/core/form-state";
 import { formatPence } from "@/core/money";
 import { slotHref } from "@/core/slot-query";
@@ -9,7 +11,7 @@ import { formatDate, formatTime, londonDate } from "@/core/time";
 import { bookOnline } from "@/services/bookings";
 import { visitorAddress } from "../address";
 import { requireShop } from "../shop";
-import { bookingForm, marketingWording } from "./forms";
+import { bookingForm } from "./forms";
 
 export async function submitBooking(slug: string, _: FormState, form: FormData): Promise<FormState> {
   const shop = await requireShop(slug);
@@ -21,7 +23,10 @@ export async function submitBooking(slug: string, _: FormState, form: FormData):
     serviceId: service, barberId: barber, startsAt: at, shownPence: pence, name, email, formKey: key,
     marketingWording: marketing ? marketingWording(shop.name) : null, address: await visitorAddress(),
   }, new Date());
-  if (result.ok) redirect(`/b/${result.token}`);
+  if (result.ok) {
+    workSoon(shop.id);
+    redirect(`/b/${result.token}`);
+  }
 
   const base = `/s/${shop.slug}/book`;
   switch (result.error) {
@@ -34,14 +39,15 @@ export async function submitBooking(slug: string, _: FormState, form: FormData):
       return failed(`The price has just changed to ${formatPence(result.pence)}. If that's fine, press the button again.`);
     case "slot_taken": {
       const again = { href: slotHref(base, { service, barber, date: londonDate(at) }), label: "See all times" };
-      if (result.next.length === 0) return { ...failed("Sorry, that time has just gone."), links: [again] };
+      const wait = { href: slotHref(`/s/${shop.slug}/waitlist`, { service, barber, date: londonDate(at) }), label: "Join the waitlist" };
+      if (result.next.length === 0) return { ...failed("Sorry, that time has just gone."), links: [again, wait] };
       return {
         ...failed("Sorry, that time has just gone. The next free times are:"),
         links: [...result.next.map((slot) => ({
           href: slotHref(base, { service, barber, at: slot.starts_at.toISOString(), with: slot.barber_id }),
           label: londonDate(slot.starts_at) === londonDate(at)
             ? formatTime(slot.starts_at) : `${formatDate(slot.starts_at)}, ${formatTime(slot.starts_at)}`,
-        })), again],
+        })), again, wait],
       };
     }
   }

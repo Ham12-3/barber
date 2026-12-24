@@ -8,6 +8,8 @@ const schema = z.object({
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   SUPABASE_SECRET_KEY: z.string().min(1),
   HASH_SECRET: z.string().min(32),
+  /** Vercel sends this with every scheduled call. */
+  CRON_SECRET: z.string().min(32),
   /** Where this site lives, for links in emails. Never taken from a request. */
   APP_URL: z.url({ protocol: /^https?$/ }),
   /** Only models whose prices we know, so the spending cap always works. */

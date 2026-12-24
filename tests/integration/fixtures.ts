@@ -71,7 +71,7 @@ export async function createOffer(shop: TestShop, start: string, end: string, ex
   })}`;
   await admin`insert into app.slot_offers ${admin({
     id: offer, shop_id: shop.id, waitlist_entry_id: entry, barber_id: shop.barbers[0],
-    starts_at: at(start), ends_at: at(end), token_hash: token(),
+    starts_at: at(start), ends_at: at(end), price_pence: 2200, token_hash: token(),
     expires_at: expiresAt ?? new Date(Date.now() + 30 * 60_000),
   })}`;
   return offer;
@@ -97,6 +97,7 @@ export async function fillEveryTable(shop: TestShop) {
       expires_at: new Date(Date.now() + 5 * 60_000),
     },
     winback_messages: { client_id: shop.client, draft: "Time for a trim?" },
+    freed_slots: { barber_id: shop.barbers[0], starts_at: at("14:00"), ends_at: at("14:30"), booking_id: booking },
     booking_links: { booking_id: booking, token_hash: token(), expires_at: at("09:30") },
     booking_proposals: { conversation_id: conversation, action: "book", details: admin.json({}), expires_at: at("09:00") },
     consent_records: { client_id: shop.client, purpose: "marketing_email", granted: true, wording: "Test", source: "test" },
