@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { z } from "zod";
+import { chatIsOpen } from "@/ai/chat";
+import { claude } from "@/ai/claude";
 import { requireOwner } from "@/auth/session";
 import { BookingList } from "@/components/booking-list";
 import { DayNav } from "@/components/day-nav";
@@ -11,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { londonDate } from "@/core/time";
 import { getDaysBarbers, getDaysBookings } from "@/services/diary";
 import { countWaiting } from "@/services/inbox";
+import { getShopSettings } from "@/services/shop";
 import { listWaitlist } from "@/services/waitlist";
 import { listOverdue } from "@/services/winback";
 
@@ -22,9 +25,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const owner = await requireOwner();
   const today = londonDate(new Date());
   const date = asked.parse(await searchParams).date ?? today;
-  const [barbers, bookings, chats, { length: waiting }, { length: overdue }] = await Promise.all([
+  const [barbers, bookings, chats, { length: waiting }, { length: overdue }, shop, chatOpen] = await Promise.all([
     getDaysBarbers(owner, date), getDaysBookings(owner, date), countWaiting(owner),
     listWaitlist(owner, new Date()), listOverdue(owner, new Date()),
+    getShopSettings(owner), chatIsOpen(claude(), owner.shop_id, new Date()),
   ]);
 
   return (
@@ -43,6 +47,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <More href="/clients">Overdue clients ({overdue})</More>
         <More href="/waitlist">Waitlist ({waiting})</More>
         <More href="/availability">Free times</More>
+        {/* What clients see. Without the AI, that page is the booking form. */}
+        <More href={`/s/${shop.slug}`}>{chatOpen ? "Client chat" : "Booking page"}</More>
       </ul>
       {barbers.map((barber) => (
         <section key={barber.id} aria-labelledby={`barber-${barber.id}`} className="mt-8">

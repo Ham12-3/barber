@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
+import { chatIsOpen } from "@/ai/chat";
+import { claude } from "@/ai/claude";
 import { ActionForm, CheckField, Field } from "@/components/action-form";
 import { BarberChoice } from "@/components/barber-choice";
 import { Details } from "@/components/details";
@@ -22,9 +24,13 @@ export default async function BookPage({ params, searchParams }: PageProps<"/s/[
   const base = `/s/${shop.slug}/book`;
   const services = await listPublicServices(shop.id);
   const service = services.find((item) => item.id === query.service);
-  if (!service) return <ChooseService base={base} services={services} invite={query.invite} />;
-
   const now = new Date();
+  if (!service) {
+    // A win-back booking is traced by its invite, which the chat doesn't carry.
+    const chat = !query.invite && (await chatIsOpen(claude(), shop.id, now)) ? `/s/${shop.slug}` : undefined;
+    return <ChooseService base={base} services={services} invite={query.invite} chat={chat} />;
+  }
+
   if (query.at && query.with) {
     const date = londonDate(new Date(query.at));
     const day = await findAvailability(shop.id, { serviceId: service.id, barberId: query.with, from: date, days: 1 }, now);
@@ -36,11 +42,21 @@ export default async function BookPage({ params, searchParams }: PageProps<"/s/[
   return <ChooseTime base={base} shop={shop} service={service} query={query} now={now} />;
 }
 
-function ChooseService({ base, services, invite }: { base: string; services: PublicService[]; invite?: string }) {
+function ChooseService({ base, services, invite, chat }: {
+  base: string; services: PublicService[]; invite?: string; chat?: string;
+}) {
   const range = (low: string, high: string) => (low === high ? low : `from ${low}`);
   return (
     <main className="py-6">
       <PageHeading title="Book an appointment">What would you like?</PageHeading>
+      {chat && (
+        <p className="mb-4">
+          Rather ask a question?{" "}
+          <Link href={chat} className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">
+            Chat with our AI assistant
+          </Link>
+        </p>
+      )}
       {services.length === 0 && <Notice>Online booking isn&apos;t open yet. Please contact the shop.</Notice>}
       <ul className="flex flex-col gap-2">
         {services.map((service) => (

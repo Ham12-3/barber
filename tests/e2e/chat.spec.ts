@@ -124,6 +124,34 @@ test("the booking form takes over when the AI budget is spent", async ({ page })
   await expect(page.getByRole("heading", { name: "Book an appointment" })).toBeVisible();
 });
 
+test("the chat is easy to find, and its links go when it is off", async ({ page, browser, baseURL }) => {
+  const owner = await (await browser.newContext({ baseURL })).newPage();
+  await signIn(owner, shop.email);
+  await owner.getByRole("link", { name: "Client chat" }).click();
+  await expect(owner.getByText("Hi, I'm the AI assistant at Test Shop.")).toBeVisible();
+
+  const form = `/s/${shop.slug}/book`;
+  const link = page.getByRole("link", { name: "Chat with our AI assistant" });
+  await page.goto(form);
+  await expectAccessible(page);
+  await link.click();
+  await expect(page.getByText("Hi, I'm the AI assistant at Test Shop.")).toBeVisible();
+
+  // Booking by chat would lose track of the win-back message that brought them.
+  await page.goto(`${form}?invite=${"a".repeat(43)}`);
+  await expect(page.getByRole("heading", { name: "Book an appointment" })).toBeVisible();
+  await expect(link).toHaveCount(0);
+
+  await shop.sql`update app.shops set ai_cap_pence = 0 where id = ${shop.id}`;
+  await page.goto(form);
+  await expect(page.getByRole("heading", { name: "Book an appointment" })).toBeVisible();
+  await expect(link).toHaveCount(0);
+  await owner.goto("/dashboard");
+  await expect(owner.getByRole("link", { name: "Booking page" })).toBeVisible();
+  await expect(owner.getByRole("link", { name: "Client chat" })).toHaveCount(0);
+  await owner.context().close();
+});
+
 test("starting again gives a clean chat", async ({ page }) => {
   await page.goto(`/s/${shop.slug}`);
   await send(page, "Hello");
