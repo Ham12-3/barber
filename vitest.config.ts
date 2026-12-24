@@ -28,6 +28,14 @@ export default defineConfig({
           include: ["tests/integration/**/*.test.ts"],
         },
       },
+      // These call the real AI and cost money, so a plain "vitest" leaves them out.
+      ...(process.env.LIVE_AI === "yes" ? [{
+        ...shared,
+        test: {
+          name: "conversations", include: ["tests/conversations/**/*.test.ts"],
+          testTimeout: 180_000, hookTimeout: 30_000, maxWorkers: 3,
+        },
+      }] : []),
     ],
   },
 });

@@ -16,6 +16,7 @@
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
+    "test:conversations": "LIVE_AI=yes vitest run --project conversations",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:integration"
   },
   "dependencies": {
