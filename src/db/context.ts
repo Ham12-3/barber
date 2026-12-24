@@ -1,0 +1,45 @@
+import "server-only";
+import type { TransactionSql } from "postgres";
+import { z } from "zod";
+import { pool } from "./connection";
+
+/**
+ * The only ways into the database.
+ *
+ * Each helper opens a transaction and, before anything else runs, switches to a
+ * restricted role and records who is asking. Both settings end with the
+ * transaction, so nothing leaks to the next request sharing the connection.
+ */
+
+const uuid = z.uuid();
+
+type Work<T> = (tx: TransactionSql) => Promise<T>;
+
+/** A signed-in owner or barber. The user id must come from a verified login. */
+export async function asStaff<T>(userId: string, work: Work<T>): Promise<T> {
+  const claims = JSON.stringify({ sub: uuid.parse(userId), role: "authenticated" });
+  return run(work, "authenticated", "request.jwt.claims", claims);
+}
+
+/** A public visitor or AI tool. The shop must be chosen by the server. */
+export async function asVisitor<T>(shopId: string, work: Work<T>): Promise<T> {
+  return run(work, "shop_visitor", "app.shop_id", uuid.parse(shopId));
+}
+
+/** A scheduled job working on one shop. */
+export async function asJob<T>(shopId: string, work: Work<T>): Promise<T> {
+  return run(work, "job_runner", "app.shop_id", uuid.parse(shopId));
+}
+
+async function run<T>(
+  work: Work<T>,
+  role: "authenticated" | "shop_visitor" | "job_runner",
+  setting: string,
+  value: string,
+): Promise<T> {
+  const result = await pool().begin(async (tx) => {
+    await tx`select set_config('role', ${role}, true), set_config(${setting}, ${value}, true)`;
+    return { value: await work(tx) };
+  });
+  return result.value as T;
+}
