@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,9 +18,11 @@ type Props = {
   /** Asks this before sending. */
   confirm?: string;
   variant?: ComponentProps<typeof Button>["variant"];
+  /** Full width and taller, for the main button on a phone. */
+  large?: boolean;
 };
 
-export function ActionForm({ action, submit, children, resetOnSave, confirm, variant }: Props) {
+export function ActionForm({ action, submit, children, resetOnSave, confirm, variant, large }: Props) {
   const [state, send, pending] = useActionState(action, {});
   const form = useRef<HTMLFormElement>(null);
 
@@ -42,15 +45,22 @@ export function ActionForm({ action, submit, children, resetOnSave, confirm, var
       className="flex flex-col gap-5"
     >
       <Errors value={state.errors ?? {}}>{children}</Errors>
-      <div className="flex flex-col items-start gap-3">
-        <Button type="submit" variant={variant} disabled={pending}>
+      <div className="flex flex-col items-start">
+        <Button type="submit" variant={variant} disabled={pending} size={large ? "lg" : "default"} className={large ? "w-full" : ""}>
           {pending ? "Saving…" : submit}
         </Button>
         <div aria-live="polite">
           {!pending && state.message && (
-            <p className={`text-sm font-medium whitespace-pre-line ${state.status === "error" ? "text-destructive" : "text-primary"}`}>
+            <p className={`mt-3 text-sm font-medium whitespace-pre-line ${state.status === "error" ? "text-destructive" : "text-primary"}`}>
               {state.message}
             </p>
+          )}
+          {!pending && state.links && (
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {state.links.map(({ href, label }) => (
+                <li key={href}><Button asChild variant="outline"><Link href={href}>{label}</Link></Button></li>
+              ))}
+            </ul>
           )}
         </div>
       </div>

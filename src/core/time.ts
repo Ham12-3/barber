@@ -10,6 +10,7 @@ const time = new Intl.DateTimeFormat("en-GB", {
 const longDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: LONDON, weekday: "long", day: "numeric", month: "long",
 });
+const shortWeekday = new Intl.DateTimeFormat("en-GB", { timeZone: LONDON, weekday: "short" });
 const isoDate = new Intl.DateTimeFormat("en-CA", {
   timeZone: LONDON, year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -20,8 +21,13 @@ export const formatTime = (at: Date) => time.format(at);
 /** The date in the shop, such as "Thursday 24 December". */
 export const formatDate = (at: Date) => longDate.format(at).replace(",", "");
 
+/** "Thu" */
+export const formatWeekday = (at: Date) => shortWeekday.format(at);
+
 export function formatDuration(from: Date, to: Date): string {
-  return `${Math.round((to.getTime() - from.getTime()) / MINUTE)} min`;
+  // Walk-ins start part way through a minute, so compare what the clock shows.
+  const minute = (at: Date) => Math.floor(at.getTime() / MINUTE);
+  return `${minute(to) - minute(from)} min`;
 }
 
 // Below, a "date" is a plain calendar date in the shop, such as "2026-12-24",
