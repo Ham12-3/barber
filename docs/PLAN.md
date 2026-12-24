@@ -341,7 +341,8 @@ Example: 1,600 replies and 400 confirmations or reminders cost about £16. These
 ## 10. What I need from you
 
 - **Before launch:** Claude Opus 5.6 needs Anthropic to keep chats for 30 days, so the privacy notice must say so.
-- **To deploy:** Vercel Pro, Supabase Pro and Resend, a domain name and, for WhatsApp, a Meta business account and phone number. [DEPLOY.md](DEPLOY.md) has every step.
+- **On hold (24 December 2026):** paid hosting costs too much for now, so ChairFull runs locally. Only the AI chat costs anything. A free online demo is possible but not built; see [DEPLOY.md](DEPLOY.md#a-free-demo).
+- **To deploy for real clients:** Vercel Pro, Supabase Pro and Resend, a domain name and, for WhatsApp, a Meta business account and phone number. [DEPLOY.md](DEPLOY.md) has every step.
 
 I will ask before adding any paid service or major dependency not listed here.
 

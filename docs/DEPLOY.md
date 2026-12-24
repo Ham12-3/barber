@@ -8,6 +8,15 @@ Nothing here has been run against a real hosted account yet, so allow time for s
 
 Keep every key out of git and out of chats. The setup commands read theirs from a file called `.env.hosted`, which git ignores.
 
+## A free demo
+
+Not built or tried yet. It would show ChairFull online with made-up data, not serve real clients:
+
+- **Vercel Hobby** is free but isn't for commercial use. It refuses to deploy a job that runs more than once a day, so the `crons` line in `vercel.json` would have to go.
+- **Supabase Free** allows 2 running projects. It has no backups to download, and pauses a project after a quiet week. Its own scheduler could call `/api/jobs/tick` every minute instead of Vercel's.
+- **Resend** is free up to 100 emails a day.
+- **The AI** still costs money. Without a key, visitors get the booking form.
+
 ## 1. Domain and email
 
 1. Get a domain name. The rest of this page uses `book.example.com`.
