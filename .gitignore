@@ -49,3 +49,6 @@ next-env.d.ts
 
 # messages from the fake local provider
 /.dev-inbox.jsonl
+
+# live AI conversations, saved by pnpm test:conversations
+/.live-ai/

@@ -1,6 +1,6 @@
 # ChairFull: version 1 plan
 
-Status: **approved**. Written 24 December 2026. Phases 1 to 4 are built; phase 5 is next. The live AI conversation tests are written but have not been run, because they need an API key.
+Status: **approved**. Written 24 December 2026. Phases 1 to 4 are built; phase 5 is next. All 34 live AI conversations passed on Claude Opus 5.6 on 24 December 2026, in one run.
 
 ## 1. Decisions already made
 
@@ -246,7 +246,7 @@ My estimate assumes 300 conversations a month. Each has about 12 AI calls, 66,00
 | Claude Sonnet 5.6 | about $0.06 | about $17 |
 | Claude Haiku 5.5 | under $0.01 | about $1 |
 
-Plan: build on Opus 5.6, then run the same conversation tests on the two cheaper models once there is an API key. You then choose using pass rates and measured cost. A full live test run on Opus should cost about $3.
+Plan: build on Opus 5.6, then run the same conversation tests on the two cheaper models. Opus passed 34 of 34 on 24 December 2026, but that run's cost was not recorded, so the figures above are still estimates. Later runs save it in `.live-ai`. You then choose using pass rates and measured cost. A full live test run on Opus should cost about $3.
 
 ### WhatsApp, per shop, from phase 7
 
@@ -274,7 +274,7 @@ Example: 1,600 replies, 400 confirmations or reminders and 20 win-backs cost abo
 
 ## 10. What I need from you
 
-- **Now:** an Anthropic API key with a small amount of credit, to run the live conversation tests, and the go-ahead for phase 5.
+- **Now:** the go-ahead for phase 5.
 - **Before launch:** Claude Opus 5.6 needs Anthropic to keep chats for 30 days, so the privacy notice must say so.
 - **Phase 7:** Vercel, Supabase and Resend accounts, a domain name and, for WhatsApp, a Meta business account and phone number.
 

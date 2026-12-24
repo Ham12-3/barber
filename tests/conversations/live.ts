@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from "node:fs/promises";
 import { afterAll, afterEach, beforeEach } from "vitest";
 import { enterCode, sendMessage } from "@/ai/chat";
 import { claude } from "@/ai/claude";
@@ -32,27 +33,39 @@ async function createLiveShop(): Promise<LiveShop> {
   return { ...shop, fade: rows[0]!.id, beard: rows[1]!.id };
 }
 
-/** Sets up a shop for each test and adds up what the AI cost. */
-export function withLiveShop() {
+/**
+ * Sets up a shop for each test. Every conversation and what it cost is saved in
+ * .live-ai, because the test runner hides what passing tests print.
+ */
+export function withLiveShop(topic: string) {
   const current: { shop: LiveShop } = { shop: undefined as unknown as LiveShop };
   let micros = 0;
+  const report: string[] = [];
   beforeEach(async () => {
     if (!claude()) throw new Error("Put ANTHROPIC_API_KEY in .env.local first. These tests call the real AI and cost money.");
     current.shop = await createLiveShop();
     outbox.sent.length = 0;
   });
-  afterEach(async () => {
+  afterEach(async ({ task }) => {
     if (!current.shop) return;
     const [row] = await admin`select coalesce(sum(cost_micros), 0)::integer as cost from app.usage_records where shop_id = ${current.shop.id}`;
     micros += Number(row?.cost);
+    const failed = task.result?.state === "fail";
+    const talk = `${failed ? "FAILED" : "PASSED"}: ${task.name} (${dollars(Number(row?.cost))})\n${await transcript(current.shop)}`;
+    report.push(talk);
+    if (failed) console.info(talk);
     await current.shop.remove();
   });
   afterAll(async () => {
-    console.info(`${env.AI_MODEL}: these conversations cost $${(micros / 1_000_000).toFixed(2)}`);
+    const total = `${env.AI_MODEL}: ${report.length} conversations cost ${dollars(micros)}`;
+    await mkdir(".live-ai", { recursive: true });
+    await writeFile(`.live-ai/${env.AI_MODEL}-${topic}.txt`, [total, ...report].join("\n\n"));
     await Promise.all([admin.end(), pool().end()]);
   });
   return current;
 }
+
+const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(3)}`;
 
 export function startChat(shop: LiveShop) {
   const { visitor, settled } = browser(shop);
@@ -119,4 +132,17 @@ export async function fill(shop: LiveShop, day: number, from: string, to: string
 export async function handoverReason(shop: LiveShop) {
   const [row] = await admin`select handover_reason from app.conversations where shop_id = ${shop.id} and ai_paused`;
   return row?.handover_reason as string | undefined;
+}
+
+/** What was said and which tools were called, so a failure needs no second paid run. */
+async function transcript(shop: LiveShop) {
+  type Block = { type: string; name?: string; input?: unknown; content?: unknown };
+  const rows = await admin<{ author: string; content: string; tool_data: { turn?: { content: string | Block[] }[] } | null }[]>`
+    select author, content, tool_data from app.messages where shop_id = ${shop.id} order by conversation_id, position`;
+  return rows.flatMap(({ author, content, tool_data }) => [
+    ...(tool_data?.turn ?? []).flatMap((message) => (Array.isArray(message.content) ? message.content : [])).flatMap((block) =>
+      block.type === "tool_use" ? [`  > ${block.name} ${JSON.stringify(block.input)}`]
+        : block.type === "tool_result" ? [`  < ${String(block.content).slice(0, 600)}`] : []),
+    `${author}: ${content}`,
+  ]).join("\n");
 }

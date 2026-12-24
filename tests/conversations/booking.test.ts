@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { booked, fill, ME, nothingBooked, startChat, withLiveShop } from "./live";
 
 vi.mock("@/messaging", async () => (await import("../integration/chat-helpers")).fakeMessaging);
-const live = withLiveShop();
+const live = withLiveShop("booking");
 
 // Vague dates and times. Today is Monday 3 March.
 it.each([

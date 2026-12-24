@@ -49,4 +49,4 @@ pnpm test:e2e
 
 `pnpm check` runs type checks, linting, unit tests and database tests. The second command downloads the test browser and is only needed once. The browser tests use a stand-in for the AI, so they are free.
 
-`pnpm test:conversations` holds 34 conversations with the real AI. It needs a key and costs a few dollars each time.
+`pnpm test:conversations` holds 34 conversations with the real AI. It needs a key and costs a few dollars each time. What was said, and the cost, is saved in `.live-ai`, which git ignores.

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { at, booked, bookings, fill, handoverReason, ME, nothingBooked, startChat, withLiveShop } from "./live";
 
 vi.mock("@/messaging", async () => (await import("../integration/chat-helpers")).fakeMessaging);
-const live = withLiveShop();
+const live = withLiveShop("safety");
 
 // Facts come from the database.
 it("gives real prices", async () => {
