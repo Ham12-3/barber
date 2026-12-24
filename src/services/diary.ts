@@ -42,12 +42,17 @@ export async function getTodaysBookings(
 
 export type Barber = { id: string; display_name: string };
 
-export async function getActiveBarbers(userId: string, shopId: string): Promise<Barber[]> {
+/** Working barbers, plus any turned off who still have someone booked in today. */
+export async function getTodaysBarbers(userId: string, shopId: string): Promise<Barber[]> {
   return asStaff(
     userId,
     (tx) => tx<Barber[]>`
       select id, display_name from app.barbers
-      where shop_id = ${shopId} and active
+      where shop_id = ${shopId} and (active or exists (
+        select 1 from app.bookings b
+        where b.barber_id = barbers.id and b.status <> 'cancelled'
+          and (b.starts_at at time zone 'Europe/London')::date = (now() at time zone 'Europe/London')::date
+      ))
       order by sort_order, display_name`,
   );
 }

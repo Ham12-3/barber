@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { requireOwner } from "@/auth/session";
 import { BookingList } from "@/components/booking-list";
 import { formatDate } from "@/core/time";
-import { getActiveBarbers, getTodaysBookings } from "@/services/diary";
+import { getTodaysBarbers, getTodaysBookings } from "@/services/diary";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const owner = await requireOwner();
   const [barbers, bookings] = await Promise.all([
-    getActiveBarbers(owner.user_id, owner.shop_id),
+    getTodaysBarbers(owner.user_id, owner.shop_id),
     getTodaysBookings(owner.user_id, owner.shop_id),
   ]);
 

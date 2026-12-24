@@ -923,6 +923,8 @@ export type Database = {
         Row: {
           address: string;
           ai_cap_pence: number;
+          booking_notice_minutes: number;
+          booking_window_days: number;
           cancel_cutoff_minutes: number;
           chat_retention_days: number;
           created_at: string;
@@ -938,6 +940,8 @@ export type Database = {
         Insert: {
           address?: string;
           ai_cap_pence?: number;
+          booking_notice_minutes?: number;
+          booking_window_days?: number;
           cancel_cutoff_minutes?: number;
           chat_retention_days?: number;
           created_at?: string;
@@ -952,6 +956,8 @@ export type Database = {
         Update: {
           address?: string;
           ai_cap_pence?: number;
+          booking_notice_minutes?: number;
+          booking_window_days?: number;
           cancel_cutoff_minutes?: number;
           chat_retention_days?: number;
           created_at?: string;
@@ -1429,11 +1435,25 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      add_barber_login: {
+        Args: { barber: string; login: string };
+        Returns: boolean;
+      };
       all_shop_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      barber_logins: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          accepted: boolean;
+          barber_id: string;
+          email: string;
+        }[];
+      };
       current_shop_id: { Args: Record<PropertyKey, never>; Returns: string };
       member_shop_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       own_barber_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      owned_barber_shop: { Args: { barber: string }; Returns: string };
       owned_shop_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      remove_barber_login: { Args: { barber: string }; Returns: string };
       shop_id_for_slug: { Args: { wanted: string }; Returns: string };
     };
     Enums: {

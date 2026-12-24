@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en-GB">
+  <body style="margin: 0; padding: 32px 20px; background: #fbfaf7; color: #1c1814; font-family: system-ui, sans-serif">
+    <h1 style="font-size: 24px">You've been added to ChairFull</h1>
+    <p style="font-size: 16px; line-height: 1.5">Your shop has given you a login so you can see your bookings. Choose a password to get started.</p>
+    <p>
+      <a
+        href="{{ .SiteURL }}/set-password?type=invite&token={{ .TokenHash }}"
+        style="display: inline-block; padding: 14px 20px; border-radius: 10px; background: #144734; color: #ffffff; font-size: 16px; text-decoration: none"
+        >Choose a password</a
+      >
+    </p>
+    <p style="font-size: 14px; line-height: 1.5; color: #5d554c">The link works once and lasts for an hour. If it has run out, open the sign-in page and choose “Forgotten your password?” to get a new one. If you weren't expecting this, you can ignore it.</p>
+  </body>
+</html>
