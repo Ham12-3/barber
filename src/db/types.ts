@@ -607,6 +607,7 @@ export type Database = {
           id: string;
           last_client_at: string | null;
           last_message_at: string;
+          last_stop_at: string | null;
           session_token_hash: string;
           shop_id: string;
           stopped_at: string | null;
@@ -630,6 +631,7 @@ export type Database = {
           id?: string;
           last_client_at?: string | null;
           last_message_at?: string;
+          last_stop_at?: string | null;
           session_token_hash: string;
           shop_id: string;
           stopped_at?: string | null;
@@ -652,6 +654,7 @@ export type Database = {
           id?: string;
           last_client_at?: string | null;
           last_message_at?: string;
+          last_stop_at?: string | null;
           session_token_hash?: string;
           shop_id?: string;
           stopped_at?: string | null;

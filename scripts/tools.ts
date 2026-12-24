@@ -39,8 +39,9 @@ export function setting(name: string): string {
 export function adminDatabase(local: boolean) {
   const url = setting(local ? "LOCAL_ADMIN_DATABASE_URL" : "ADMIN_DATABASE_URL");
   if (local && !["127.0.0.1", "localhost"].includes(new URL(url).hostname)) throw new Error("--local only works with a database on this computer");
-  const ca = process.env.DATABASE_CA_CERT;
-  return postgres(url, { max: 1, prepare: false, ssl: local ? false : ca ? { ca, rejectUnauthorized: true } : "require" });
+  return postgres(url, {
+    max: 1, prepare: false, max_pipeline: 1, ssl: local ? false : { ca: setting("DATABASE_CA_CERT"), rejectUnauthorized: true },
+  });
 }
 
 /** Runs a command, and shows a problem in one line without any details of who. */

@@ -35,7 +35,9 @@ export async function sendMessage(ask: AskModel | null, visitor: Visitor, text: 
     { purpose: "chat-address", who: address, most: 90 },
     ...(conversation ? [{ purpose: "chat", who: conversation.id, most: 45 }] : []),
   ], 60, now);
-  if (!allowed) return { ok: false, error: "too_many" };
+  // A whole shop's clients can share one address, so this is generous.
+  const today = await allowAttempt(shop.id, [{ purpose: "chat-address-day", who: address, most: 300 }], 24 * 60, now);
+  if (!allowed || !today) return { ok: false, error: "too_many" };
   // A chat with a person carries on even when the AI is off or over budget.
   if (!conversation?.paused && !(await chatIsOpen(ask, shop.id, now))) return { ok: false, error: "closed" };
 

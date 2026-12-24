@@ -13,25 +13,38 @@ import { hashToken, keyedHash } from "./secrets";
 
 export type Waiting = { shopId: string; conversationId: string };
 
-/** Returns the chats that now need an answer, each once. */
-export async function receiveWhatsApp(events: WhatsAppEvent[], now: Date): Promise<{ waiting: Waiting[]; shops: string[] }> {
+/**
+ * Returns the chats that now need an answer, each once. "failed" means some of
+ * it wasn't saved. The rest was, and Meta should send all of it again.
+ */
+export async function receiveWhatsApp(
+  events: WhatsAppEvent[], now: Date,
+): Promise<{ waiting: Waiting[]; shops: string[]; failed: boolean }> {
+  let failed = false;
   const shops = new Map<string, string | null>();
   const waiting = new Map<string, Waiting>();
   for (const event of events) {
-    if (!shops.has(event.numberId)) shops.set(event.numberId, await shopForWhatsAppNumber(event.numberId));
-    const shopId = shops.get(event.numberId);
-    // A number we don't know. There is no shop to show it to.
-    if (!shopId) continue;
-    if (event.kind === "message") {
-      const conversationId = await receiveMessage(shopId, event, now);
-      if (conversationId) waiting.set(conversationId, { shopId, conversationId });
-    } else if (event.kind === "status") {
-      await receiveStatus(shopId, event);
-    } else {
-      await receivePreference(shopId, event);
+    try {
+      if (!shops.has(event.numberId)) shops.set(event.numberId, await shopForWhatsAppNumber(event.numberId));
+      const shopId = shops.get(event.numberId);
+      // A number we don't know. There is no shop to show it to.
+      if (!shopId) continue;
+      if (event.kind === "message") {
+        const conversationId = await receiveMessage(shopId, event, now);
+        if (conversationId) waiting.set(conversationId, { shopId, conversationId });
+      } else if (event.kind === "status") {
+        await receiveStatus(shopId, event);
+      } else if (event.kind === "preference") {
+        await receivePreference(shopId, event);
+      } else {
+        console.error("A WhatsApp message didn't say who sent it, so it was left out", { shop: shopId });
+      }
+    } catch (error) {
+      failed = true;
+      console.error("Part of a WhatsApp webhook was not saved", { kind: event.kind, error: error instanceof Error ? error.name : "unknown" });
     }
   }
-  return { waiting: [...waiting.values()], shops: [...new Set([...shops.values()].filter((id) => id !== null))] };
+  return { waiting: [...waiting.values()], shops: [...new Set([...shops.values()].filter((id) => id !== null))], failed };
 }
 
 const lockPerson = (tx: TransactionSql, shopId: string, user: string) =>
@@ -51,22 +64,38 @@ async function receiveMessage(shopId: string, event: IncomingMessage, now: Date)
     // Nobody can choose this chat from a browser: the token is never given out.
     const token = keyedHash("whatsapp-chat", shopId, event.user).toString("base64url");
     const at = event.at < now ? event.at : now;
-    const [chat] = await tx<{ id: string; shop: string; stopped: boolean }[]>`
+    const [chat] = await tx<{ id: string; shop: string; stopped: boolean; newer_stop: boolean }[]>`
       insert into app.conversations as c
         (shop_id, channel, session_token_hash, whatsapp_user, whatsapp_to, last_client_at, last_message_at)
       values (${shopId}, 'whatsapp', ${hashToken(token)}, ${event.user}, ${event.to}, ${at}, ${now})
       on conflict (session_token_hash) do update set
         whatsapp_to = excluded.whatsapp_to, last_message_at = excluded.last_message_at,
         last_client_at = greatest(c.last_client_at, excluded.last_client_at)
-      returning id, (select name from app.shops) as shop, stopped_at is not null as stopped`;
+      returning id, (select name from app.shops) as shop, stopped_at is not null as stopped,
+        coalesce(last_stop_at > ${event.at}, false) as newer_stop`;
     if (!chat) throw new Error("The conversation was not saved");
     await insertMessage(tx, shopId, chat.id, "client", event.text);
 
     const stop = asksToStop(event.text);
-    if (stop && chat.stopped) return null;
+    if (stop) {
+      await tx`
+        update app.conversations set stopped_at = coalesce(stopped_at, ${now}), last_stop_at = greatest(last_stop_at, ${event.at})
+        where id = ${chat.id}`;
+      if (chat.stopped) return null;
+      await optOut(tx, event.user, "They sent STOP on WhatsApp");
+    }
     if (stop || (chat.stopped && asksToStart(event.text))) {
-      await tx`update app.conversations set stopped_at = ${stop ? now : null} where id = ${chat.id}`;
-      if (stop) await optOut(tx, event.user, "They sent STOP on WhatsApp");
+      if (!stop) {
+        // Sent before their latest STOP, and only now arriving.
+        if (chat.newer_stop) return null;
+        await tx`update app.conversations set stopped_at = null where id = ${chat.id}`;
+      }
+      // Each answer costs the shop, so it isn't repeated all day.
+      const [today] = await tx<{ count: number }[]>`
+        select count(*)::integer as count from app.messages
+        where conversation_id = ${chat.id} and author = 'system' and content in (${STOPPED(chat.shop)}, ${STARTED(chat.shop)})
+          and created_at > now() - interval '1 day'`;
+      if ((today?.count ?? 0) >= 2) return null;
       const reply = await insertMessage(tx, shopId, chat.id, "system", (stop ? STOPPED : STARTED)(chat.shop));
       await queueWhatsApp(tx, shopId, reply, now);
       return null;

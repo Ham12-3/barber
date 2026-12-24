@@ -208,7 +208,8 @@ export async function finishTurn(
     const id = await insertMessage(tx, shopId, conversationId, "ai", text, { cards, turn: reply.turn });
     if (conversation.channel === "whatsapp") await queueWhatsApp(tx, shopId, id, now);
     const shown = cards.flatMap((card) => (card.kind === "proposal" ? [card.proposalId] : []));
-    if (shown.length > 0) await tx`update app.booking_proposals set shown_at = ${now} where id in ${tx(shown)}`;
+    // On WhatsApp that waits until the message has gone. See deliver().
+    if (shown.length > 0 && conversation.channel === "web") await tx`update app.booking_proposals set shown_at = ${now} where id in ${tx(shown)}`;
   });
 }
 

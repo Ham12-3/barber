@@ -9,7 +9,7 @@ export type IncomingMessage = {
   numberId: string;
   /** Meta's id for the message, the same if it is sent again. */
   id: string;
-  /** Meta's id for the person. */
+  /** Meta's id for the person. It changes if their number passes to someone else. */
   user: string;
   /** Their number, or their id if they hide it. */
   to: string;
@@ -26,7 +26,9 @@ export type DeliveryNews = {
   failure: string | null;
 };
 export type Preference = { kind: "preference"; numberId: string; user: string; marketing: boolean; at: Date };
-export type WhatsAppEvent = IncomingMessage | DeliveryNews | Preference;
+/** A message that doesn't say who sent it. A number alone could now be someone else's. */
+export type UnknownSender = { kind: "unknown_sender"; numberId: string };
+export type WhatsAppEvent = IncomingMessage | DeliveryNews | Preference | UnknownSender;
 
 const envelope = z.object({
   object: z.literal("whatsapp_business_account"),
@@ -67,7 +69,7 @@ const status = z.object({
 });
 
 const preference = z.object({
-  user_id: id.optional(), wa_id: phone.optional(), category: z.literal("marketing_messages"),
+  user_id: id, category: z.literal("marketing_messages"),
   value: z.enum(["stop", "resume"]), timestamp: z.union([seconds, z.number().transform((value) => new Date(value * 1000))]),
 });
 
@@ -102,20 +104,20 @@ export function readWebhook(body: unknown): WhatsAppEvent[] | null {
     const numberId = value.metadata.phone_number_id;
     return [
       ...keep(message, value.messages).flatMap((item): WhatsAppEvent[] => {
-        const number = item.from && `+${item.from}`;
-        const user = item.from_user_id ?? number;
-        const to = number ?? item.from_user_id;
+        const user = item.from_user_id;
         const text = textOf(item);
-        return user && to && text ? [{ kind: "message", numberId, id: item.id, user, to, text, at: item.timestamp }] : [];
+        if (!text) return [];
+        if (!user) return [{ kind: "unknown_sender", numberId }];
+        const to = item.from ? `+${item.from}` : user;
+        return [{ kind: "message", numberId, id: item.id, user, to, text, at: item.timestamp }];
       }),
       ...keep(status, value.statuses).map((item): WhatsAppEvent => ({
         kind: "status", numberId, key: item.biz_opaque_callback_data, status: item.status,
         charged: item.pricing ? item.pricing.type === "regular" : null, failure: item.errors?.[0] ? String(item.errors[0].code) : null,
       })),
-      ...keep(preference, value.user_preferences).flatMap((item): WhatsAppEvent[] => {
-        const user = item.user_id ?? (item.wa_id && `+${item.wa_id}`);
-        return user ? [{ kind: "preference", numberId, user, marketing: item.value === "resume", at: item.timestamp }] : [];
-      }),
+      ...keep(preference, value.user_preferences).map((item): WhatsAppEvent => ({
+        kind: "preference", numberId, user: item.user_id, marketing: item.value === "resume", at: item.timestamp,
+      })),
     ];
   });
 }

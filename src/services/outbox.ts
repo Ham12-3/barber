@@ -60,18 +60,25 @@ export async function deliver(shopId: string, messageIds: string[], now = new Da
       returning id, channel, kind, to_address, subject, body, attempts, client_id, booking_id, slot_offer_id,
         waitlist_entry_id, winback_message_id, message_id`);
     if (!message) continue;
+    let sent = false;
     try {
       const providerId = await (message.channel === "email" ? sendEmail : sendWhatsApp)(shopId, message, now);
+      sent = true;
       // Null means it is out of date by now, such as a reminder for a booking
       // just cancelled. News that it failed can arrive before this is saved.
-      await asJob(shopId, (tx) => (providerId === null
-        ? tx`update app.outbound_messages set status = 'cancelled' where id = ${id}`
-        : tx`
+      await asJob(shopId, async (tx) => {
+        if (providerId === null) return tx`update app.outbound_messages set status = 'cancelled' where id = ${id}`;
+        if (message.channel === "whatsapp" && message.message_id) await markShown(tx, message.message_id);
+        return tx`
           update app.outbound_messages set status = 'sent', sent_at = ${now}, provider_message_id = ${providerId}
-          where id = ${id} and status = 'sending'`));
+          where id = ${id} and status = 'sending'`;
+      });
     } catch (error) {
       const why = error instanceof SendError ? error.reason : error instanceof Error ? error.name : "unknown";
-      console.error("A message was not sent", { id, error: why });
+      console.error(sent ? "A sent message was not marked as sent" : "A message was not sent", { id, error: why });
+      // It has gone, so it must not go back in the queue. It stays as "sending"
+      // until deliverDue gives up on it.
+      if (sent && message.channel === "whatsapp") continue;
       const outcome = error instanceof SendError ? error.outcome : "later";
       const retry = message.attempts < MOST_ATTEMPTS && outcome !== "refused"
         // An email carries a key that stops a repeat. A WhatsApp message can't.
@@ -83,6 +90,13 @@ export async function deliver(shopId: string, messageIds: string[], now = new Da
     }
   }
 }
+
+/** The client can now see these details, so a later message can agree to them. */
+const markShown = (tx: TransactionSql, messageId: string) => tx`
+  update app.booking_proposals set shown_at = clock_timestamp()
+  where shown_at is null and id in (
+    select (card ->> 'proposalId')::uuid from app.messages m, jsonb_array_elements(m.tool_data -> 'cards') card
+    where m.id = ${messageId} and card ->> 'kind' = 'proposal')`;
 
 // Each piece of reading below is a transaction of its own. Holding the message's
 // row while reading the booking could deadlock with someone changing that booking.
@@ -151,7 +165,7 @@ async function writeChat(tx: TransactionSql, shopId: string, id: string): Promis
   const cards = row.tool_data?.cards ?? [];
   const boxes = cards.flatMap(await cardFiller(tx, shopId, cards)).map((card) => cardText(card, env.APP_URL, row.slug));
   return {
-    to: row.to, lastClientAt: row.last_client_at, fromAssistant: row.author !== "staff",
+    to: row.to, lastClientAt: row.last_client_at, fromAssistant: row.author === "ai",
     text: [row.content, ...boxes].filter(Boolean).join("\n\n"),
   };
 }

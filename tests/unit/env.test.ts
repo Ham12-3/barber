@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const hosted = {
-  DATABASE_URL: "postgresql://app_login.ref:secret@aws.example.com:6543/postgres", DATABASE_CA_CERT: "",
+  DATABASE_URL: "postgresql://app_login.ref:secret@aws.example.com:6543/postgres", DATABASE_CA_CERT: "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----",
   SUPABASE_URL: "https://ref.example.com", SUPABASE_PUBLISHABLE_KEY: "sb_publishable", SUPABASE_SECRET_KEY: "sb_secret",
   HASH_SECRET: "h".repeat(40), CRON_SECRET: "c".repeat(40), APP_URL: "https://book.example.com",
   AI_MODEL: "claude-opus-5-6", ANTHROPIC_API_KEY: "", RESEND_API_KEY: "re_1234567890", EMAIL_FROM: "bookings@example.com",
@@ -24,7 +24,7 @@ describe("settings for a hosted app", () => {
   it.each([
     ["HASH_SECRET", "local-only-hash-secret-0123456789abcdef"], ["CRON_SECRET", "local-only-cron-secret-0123456789abcdef"],
     ["APP_URL", "http://book.example.com"], ["RESEND_API_KEY", ""], ["EMAIL_FROM", ""], ["EMAIL_FROM", "not an address"],
-    ["DATABASE_CA_CERT", "not a certificate"], ["AI_MODEL", "a-model-we-have-no-price-for"],
+    ["DATABASE_CA_CERT", "not a certificate"], ["DATABASE_CA_CERT", ""], ["AI_MODEL", "a-model-we-have-no-price-for"],
   ] as const)("refuse to start when %s is %j", async (name, value) => {
     await expect(load({ [name]: value })).rejects.toThrow(`Missing or invalid settings: ${name}.`);
   });

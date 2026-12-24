@@ -45,9 +45,7 @@ export async function POST(request: Request) {
   }
   const events = readWebhook(json);
   if (!events) return new Response(null, { status: 400 });
-  // If saving fails, this throws and Meta sends it all again later. What was
-  // already saved is recognised then, and not repeated.
-  const { waiting, shops } = await receiveWhatsApp(events, new Date());
+  const { waiting, shops, failed } = await receiveWhatsApp(events, new Date());
   after(async () => {
     const work: Promise<void>[] = [];
     const later: Later = (task) => { work.push(task()); };
@@ -55,5 +53,7 @@ export async function POST(request: Request) {
     await Promise.allSettled(work);
     for (const shopId of shops) await catchUp(shopId, new Date());
   });
-  return new Response(null, { status: 200 });
+  // After a failure Meta sends it all again later. What was already saved is
+  // recognised then, and not repeated.
+  return new Response(null, { status: failed ? 500 : 200 });
 }

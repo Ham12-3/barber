@@ -201,11 +201,11 @@ describe("reading a WhatsApp webhook", () => {
     }]);
   });
 
-  it("manages with only a number, or only Meta's id", () => {
+  it("manages when the number is hidden, but not without Meta's id for the person", () => {
     const number = { ...text, from_user_id: undefined };
     const hidden = { ...text, from: undefined };
     expect(readWebhook(wrap({ messages: [number, hidden] }))).toMatchObject([
-      { user: "+447700900001", to: "+447700900001" }, { user: "GB.1", to: "GB.1" },
+      { kind: "unknown_sender" }, { user: "GB.1", to: "GB.1" },
     ]);
   });
 

@@ -12,9 +12,10 @@ export function pool(): Sql {
     idle_timeout: 20,
     // The hosted connection pooler does not support prepared statements.
     prepare: false,
-    // Always encrypted once hosted. With Supabase's certificate the server also
-    // has to prove who it is.
-    ssl: isLocal ? false : env.DATABASE_CA_CERT ? { ca: env.DATABASE_CA_CERT, rejectUnauthorized: true } : "require",
+    // Nor, in some versions, queries sent before the last one is answered.
+    max_pipeline: 1,
+    // Once hosted, always encrypted, and the database has to prove who it is.
+    ssl: isLocal ? false : { ca: env.DATABASE_CA_CERT, rejectUnauthorized: true },
   });
   return store.chairfullPool;
 }

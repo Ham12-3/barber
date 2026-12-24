@@ -25,6 +25,8 @@ export type Chat = {
   shopId: string; conversationId: string; address: string; now: Date;
   /** Set for a WhatsApp chat: who a verified webhook says is writing. */
   whatsappUser?: string;
+  /** WhatsApp only: the last message this turn answers. */
+  upTo?: number;
 };
 export type Action = "book" | "move" | "cancel";
 
@@ -169,6 +171,14 @@ export async function confirmProposal(chat: Chat, action: Action, proposalId: st
   // Set only once the reply holding these details has been saved, which ends
   // the AI's turn. So by now the client has written something after seeing it.
   if (!row.shown_at) return { ok: false, error: "not_shown" };
+  // On WhatsApp people can write while the AI is still working. A "yes" sent
+  // before the details reached them agrees to nothing.
+  if (chat.whatsappUser) {
+    const [reply] = await asVisitor(shopId, (tx) => tx`
+      select 1 from app.messages where conversation_id = ${conversationId} and author = 'client'
+        and position <= ${chat.upTo ?? 0} and created_at > (select shown_at from app.booking_proposals where id = ${proposalId}) limit 1`);
+    if (!reply) return { ok: false, error: "not_shown" };
+  }
   if (row.expires_at <= now) return { ok: false, error: "expired" };
 
   if (action === "book") {

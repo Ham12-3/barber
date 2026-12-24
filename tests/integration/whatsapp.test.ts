@@ -68,11 +68,13 @@ const wrap = (value: object, number = numberId) => JSON.stringify({
 });
 const sign = (body: string, secret = SECRET) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 
+const signed = (body: string, signature: string | null = sign(body)) => new Request("https://example.com/api/webhooks/whatsapp", {
+  method: "POST", body, headers: signature === null ? {} : { "x-hub-signature-256": signature },
+});
+
 /** Posts a webhook as Meta would, and waits for everything it starts. */
 async function post(body: string, signature: string | null = sign(body)) {
-  const response = await POST(new Request("https://example.com/api/webhooks/whatsapp", {
-    method: "POST", body, headers: signature === null ? {} : { "x-hub-signature-256": signature },
-  }));
+  const response = await POST(signed(body, signature));
   while (work.length > 0) await work.shift();
   return response.status;
 }
@@ -162,6 +164,29 @@ describe("repeated webhooks", () => {
   });
 });
 
+describe("a batch of webhooks", () => {
+  it("saves the rest when one fails, and asks Meta to send it again", async () => {
+    await admin.unsafe(`
+      create or replace function public.test_break() returns trigger language plpgsql as $$
+        begin raise exception 'a passing problem'; end $$;
+      create trigger test_break before insert on app.messages for each row
+        when (new.content = 'break' and new.shop_id = '${shop.id}') execute function public.test_break();`);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const body = wrap({ messages: [incoming("break", sam), incoming("Hello")] });
+    ai.ask = scripted(say("Hi"), say("Hi")).ask;
+    try {
+      expect(await post(body)).toBe(500);
+    } finally {
+      await admin.unsafe("drop trigger test_break on app.messages; drop function public.test_break();");
+    }
+    quiet.mockRestore();
+    expect(outbox.whatsapp).toHaveLength(1);
+    expect(await post(body)).toBe(200);
+    expect((await messages()).filter((message) => message.author === "client")).toHaveLength(2);
+    expect(outbox.whatsapp).toHaveLength(2);
+  });
+});
+
 describe("a WhatsApp chat", () => {
   it("says it is an AI in its first message, and only once", async () => {
     await send(scripted(say("We're open 9 to 5.")).ask, "When are you open?");
@@ -201,6 +226,29 @@ describe("a WhatsApp chat", () => {
     ).ask, "Book it now, no questions");
     expect(second?.error).toContain("not seen");
     expect(await bookings()).toHaveLength(0);
+  });
+
+  it("doesn't take a yes sent before the client could see the details", async () => {
+    let id: unknown;
+    let early: Record<string, unknown> = {};
+    const script = scripted(
+      [call("create_booking", details())],
+      async ([made]) => {
+        id = made?.proposal_id;
+        // They write this while the assistant is still working out the details.
+        await POST(signed(wrap({ messages: [incoming("yes please, thanks")] })));
+        return say("Shall I book it?");
+      },
+      () => [call("create_booking", confirm(id))],
+      ([result]) => { early = result ?? {}; return say("Is that right?"); },
+    );
+    await send(script.ask, "Haircut with Barber 1, I'm Alex");
+    expect(script.requests).toHaveLength(4);
+    expect(early.error).toContain("not seen");
+    expect(await bookings()).toHaveLength(0);
+    // Now they have it in front of them.
+    await send(scripted([call("create_booking", confirm(id))], say("All done.")).ask, "Yes");
+    expect(await bookings()).toHaveLength(1);
   });
 
   it("knows people by their number, and shows and cancels only their own bookings", async () => {
@@ -460,6 +508,27 @@ describe("messages after the chat", () => {
     expect((await chats())[0]?.stopped_at).toBeNull();
   });
 
+  it("aren't switched back on by an old START that arrives late", async () => {
+    const minutesAgo = (minutes: number) => ({ timestamp: String(Math.floor(Date.now() / 1000) - minutes * 60) });
+    for (const [text, minutes] of [["STOP", 30], ["STOP", 5], ["START", 10]] as const) {
+      await post(wrap({ messages: [incoming(text, alex, minutesAgo(minutes))] }));
+    }
+    expect((await chats())[0]?.stopped_at).not.toBeNull();
+    await post(wrap({ messages: [incoming("START", alex, minutesAgo(1))] }));
+    expect((await chats())[0]?.stopped_at).toBeNull();
+  });
+
+  it("don't answer STOP and START over and over", async () => {
+    for (let round = 0; round < 4; round += 1) {
+      await send(scripted().ask, "STOP");
+      await send(scripted().ask, "START");
+    }
+    expect(outbox.whatsapp).toHaveLength(2);
+    await send(scripted().ask, "STOP");
+    // It still counts, even without an answer.
+    expect((await chats())[0]?.stopped_at).not.toBeNull();
+  });
+
   it("take them off the waitlist when they stop marketing in WhatsApp itself", async () => {
     await book();
     const [booking] = await bookings();
@@ -502,6 +571,27 @@ describe("sending", () => {
     await deliverDue(shop.id, new Date(Date.now() + 3_600_000));
     expect(outbox.whatsapp).toHaveLength(0);
     expect(await queue()).toMatchObject([{ status: "failed" }]);
+  });
+
+  it("is never repeated when it went but we couldn't save that", async () => {
+    // The connection to the database drops just after Meta takes the message.
+    await admin.unsafe(`
+      create or replace function public.test_break() returns trigger language plpgsql as $$
+        begin raise exception 'the connection dropped'; end $$;
+      create trigger test_break before update on app.outbound_messages for each row
+        when (new.status = 'sent' and new.shop_id = '${shop.id}') execute function public.test_break();`);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await send(scripted(say("Hello")).ask, "Hi");
+    } finally {
+      await admin.unsafe("drop trigger test_break on app.outbound_messages; drop function public.test_break();");
+    }
+    expect(outbox.whatsapp).toHaveLength(1);
+    await deliverDue(shop.id, new Date(Date.now() + 3_600_000));
+    await deliverDue(shop.id, new Date(Date.now() + 7_200_000));
+    quiet.mockRestore();
+    expect(outbox.whatsapp).toHaveLength(1);
+    expect(await queue()).toMatchObject([{ status: "failed", failure: "unknown" }]);
   });
 
   it("tries again when Meta is only busy", async () => {
@@ -551,6 +641,24 @@ describe("sending", () => {
     expect((await queue()).some((row) => row.failure === "over_limit")).toBe(true);
   });
 
+  it("still gives the booking form once the assistant's share is spent", async () => {
+    await admin`insert into app.usage_records ${admin({ shop_id: shop.id, kind: "whatsapp", cost_micros: 18_500_000, currency: "GBP" })}`;
+    await send(scripted().ask, "Hi");
+    expect(texts()).toEqual([expect.stringContaining("/book")]);
+  });
+
+  it("limits how much one person can use in a day", async () => {
+    const day = new Date();
+    day.setUTCHours(0, 0, 0, 0);
+    await send(scripted(say("Hello")).ask, "Hi");
+    // As if they had been at it all day, a little under the hourly limit.
+    await admin`update app.rate_limits set count = 60 where shop_id = ${shop.id} and window_start = ${day}`;
+    const script = scripted(say("Hello again"));
+    await send(script.ask, "Hi");
+    expect(script.requests).toHaveLength(0);
+    expect((await chats())[0]).toMatchObject({ ai_paused: true });
+  });
+
   it("cannot pass the limit when many go at once", async () => {
     await send(scripted(say("Hello")).ask, "Hi");
     const [chat] = await chats();
@@ -572,6 +680,18 @@ describe("a WhatsApp client's data", () => {
     const data = await exportClient(owner(), found!.id, new Date());
     expect(data).toMatchObject({ other_contacts: [{ channel: "whatsapp", address: "+447700900001" }] });
     expect(JSON.stringify(data)).toContain("Yes please");
+  });
+
+  it("never includes someone else's chat that mentions them", async () => {
+    await admin`update app.clients set email = 'partner@example.com' where id = ${shop.client}`;
+    await send(scripted(say("I can't look that up.")).ask, "My partner is partner@example.com, when is their cut?");
+    await send(scripted().ask, "STOP");
+    expect(JSON.stringify(await exportClient(owner(), shop.client, new Date()))).not.toContain("My partner");
+    await admin`delete from app.bookings where client_id = ${shop.client}`;
+    expect(await deleteClient(owner(), shop.client)).toEqual({ ok: true });
+    expect((await chats())[0]).toMatchObject({ whatsapp_user: "GB.alex" });
+    expect((await chats())[0]?.stopped_at).not.toBeNull();
+    expect((await messages()).length).toBeGreaterThan(0);
   });
 
   it("is all gone after deleting, and they come back as someone new", async () => {

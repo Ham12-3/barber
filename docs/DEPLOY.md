@@ -52,7 +52,7 @@ Keep every key out of git and out of chats. The setup commands read theirs from 
    | Setting | Value |
    |---|---|
    | `DATABASE_URL` | Supabase's **transaction pooler** address (port 6543), with the user `app_login.<project ref>` and the password from step 2.3 |
-   | `DATABASE_CA_CERT` | The whole certificate file from step 2.4 |
+   | `DATABASE_CA_CERT` | The whole certificate file from step 2.4. The app won't start without it |
    | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | From Supabase's API settings |
    | `HASH_SECRET`, `CRON_SECRET` | A different random value each: `openssl rand -hex 32` |
    | `APP_URL` | `https://book.example.com` |

@@ -143,7 +143,7 @@ Moving and cancelling work the same way, and also need a verified client.
 - What the client types reaches the AI inside a JSON value, next to facts only the server can write, such as whether they are verified.
 - One reply at a time. A proposal counts as shown only when the reply holding it is saved, so agreeing always takes a later message. Proposals last 30 minutes.
 - With the same barber, a moved booking keeps its price and length. Another barber's own price and length apply, and the client sees them first.
-- The chat stays open to that browser for 7 days through a private cookie. Limits are 45 messages an hour per chat and 90 per network address.
+- The chat stays open to that browser for 7 days through a private cookie. Limits are 45 messages an hour per chat, and 90 an hour or 300 a day per network address.
 - Handover comes from the AI or an "Ask for a person" button. The owner gets an email with a link and none of the client's words, at most 10 an hour. Replies show in the chat only, so for now the client has to keep the page or come back to it.
 - Without an API key, or with the budget spent, `/s/[shopSlug]` goes to the booking form. Chats with a person carry on.
 - `join_waitlist` was added in phase 5, once there were offers to send.
@@ -187,7 +187,7 @@ Moving and cancelling work the same way, and also need a verified client.
 
 **Real email** (built in phase 7)
 - Resend, through plain web requests with no extra package. Each message has a key, so a retry within a day can't send twice.
-- With a database on your own computer, everything goes to the development inbox. With a hosted one, the app won't start without real email settings, or with any of the public example secrets.
+- With a database on your own computer, everything goes to the development inbox. With a hosted one, the app won't start without real email settings and the database's certificate, or with any of the public example secrets.
 
 **WhatsApp** (built in phase 7)
 - Off unless all three Meta settings are present. Everything else works without it.
@@ -195,12 +195,16 @@ Moving and cancelling work the same way, and also need a verified client.
 - Meta's id for the person says who they are, and the shop's own number says which shop. If a phone number passes to someone new, the old client's bookings and messages don't follow it.
 - WhatsApp and website clients are never joined, even with the same name. So a booking made on the website can't be changed from WhatsApp; the assistant points to the link in the email.
 - The assistant has its own tool list there, with no codes and no email address. Its fixed first line says it is an AI. Several quick messages are answered together.
+- People can write while the assistant is still working. A "yes" counts only if it was sent after the message with the details had gone.
+- One person can get 60 answers a day. After that the owner takes over, so nobody can use up the shop's month alone. STOP always works, but STOP and START are answered at most twice a day.
 - If an answer fails, the scheduled job tries again and then hands over to the owner.
 - Within 24 hours of the client's last message we send ordinary text. After that only the six approved templates in `src/core/whatsapp.ts`, and the owner can't reply until the client writes again.
-- STOP ends every message we start, reminders included, and takes them off the waitlist. START undoes it. They can still ask us things.
+- STOP ends every message we start, reminders included, and takes them off the waitlist. START undoes it, unless it was sent before the latest STOP and arrived late. They can still ask us things.
 - Meta can't recognise a repeat, so a message that may have gone is never sent again. It shows as not delivered.
 - Each message sets aside Meta's price before it goes, and is corrected when Meta reports the real one. The limit is £20 a month per shop. The assistant stops at 90% of it, so reminders and the owner's replies still go.
 - Win-back messages stay email only.
+- Exporting or deleting a client never touches someone else's WhatsApp chat, even one that mentions their email.
+- A message that doesn't include Meta's id for the person is left out and logged, because a number alone may have changed hands.
 
 **Security headers** (built in phase 7)
 - A content security policy, no framing, HTTPS only, and private links are never passed to other sites. Scripts written into the page are allowed, because Next.js needs them; blocking them would mean building every page on each visit.

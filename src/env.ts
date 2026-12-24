@@ -46,6 +46,7 @@ const schema = z.object({
     CRON_SECRET: settings.CRON_SECRET.startsWith("local-only"),
     APP_URL: !settings.APP_URL.startsWith("https://"),
     SUPABASE_URL: !settings.SUPABASE_URL.startsWith("https://"),
+    DATABASE_CA_CERT: !settings.DATABASE_CA_CERT,
     RESEND_API_KEY: !settings.RESEND_API_KEY,
     EMAIL_FROM: !settings.EMAIL_FROM,
     ...Object.fromEntries(parts.map((name) => [name, settings[name]?.startsWith("local-only") ?? false])),

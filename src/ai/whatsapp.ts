@@ -4,6 +4,7 @@ import { asJob } from "@/db/context";
 import { env } from "@/env";
 import { abandonTurn, finishTurn, handOver, takeWaitingTurn } from "@/services/conversations";
 import type { Later } from "@/services/later";
+import { deliverDue } from "@/services/outbox";
 import { getPublicShop, type PublicShop } from "@/services/public-shop";
 import { allowAttempt } from "@/services/rate-limit";
 import { canAssistantSend } from "@/services/whatsapp-usage";
@@ -36,13 +37,15 @@ export async function answerWaiting(
     try {
       const allowed = windowIsOpen(waiting.lastClientAt, now)
         && await allowAttempt(shopId, [{ purpose: "chat", who: conversationId, most: 45 }], 60, now)
+        // So nobody can use up the shop's month by themselves.
+        && await allowAttempt(shopId, [{ purpose: "chat-day", who: conversationId, most: 60 }], 24 * 60, now)
         && await canAssistantSend(shopId, now);
       if (!ask || !allowed || !(await chatIsOpen(ask, shopId, now))) {
         await pass();
         return await done({ text: "", cards: [], turn: [] });
       }
       const reply = await answer(ask, turn, waiting.text, {
-        shop, shopId, conversationId, whatsappUser: user, address: `whatsapp:${user}`, now, later, cards: [], handedOver: false,
+        shop, shopId, conversationId, whatsappUser: user, upTo, address: `whatsapp:${user}`, now, later, cards: [], handedOver: false,
       });
       const text = waiting.greet && reply.text ? `${whatsappGreeting(shop.name)}\n\n${reply.text}` : reply.text;
       await done({ ...reply, text });
@@ -50,6 +53,8 @@ export async function answerWaiting(
       // Does nothing after a normal finish.
       await abandonTurn(shopId, conversationId, turn.id);
     }
+    // Before the next round, so they aren't left waiting for this answer.
+    await deliverDue(shopId, clock());
   }
 }
 
