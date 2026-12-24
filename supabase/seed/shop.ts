@@ -32,11 +32,6 @@ export const barbers: SeedBarber[] = [
   { key: "dani", name: "Dani", daysOff: [4, 5], notOffered: ["shave"], priceOverrides: {} },
 ];
 
-export const minutesOf = (time: string) => {
-  const [hours = 0, minutes = 0] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-};
-
 export function hoursFor(weekday: number) {
   return weekday === 7
     ? { open: "10:00", close: "16:00", breakStart: "13:00", breakEnd: "13:30" }

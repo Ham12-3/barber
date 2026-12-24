@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
-import { addDays, buildDiary, HISTORY_DAYS, weekdayOf } from "./diary";
+import { addDays, weekdayOf } from "../../src/core/time";
+import { buildDiary, HISTORY_DAYS } from "./diary";
 import { barbers, clients, hoursFor, services, shop } from "./shop";
 
 const settings = {
   database: required("LOCAL_ADMIN_DATABASE_URL"),
   auth: required("SUPABASE_URL"),
-  secret: required("LOCAL_SUPABASE_SECRET_KEY"),
+  secret: required("SUPABASE_SECRET_KEY"),
   password: required("SEED_STAFF_PASSWORD"),
 };
 for (const address of [settings.database, settings.auth]) {
@@ -94,26 +95,25 @@ try {
     )}`;
 
     // Dani is away for five days next week. The shop shuts on public holidays.
-    const timeOff: { barber: string; date: string; reason: string; group_id: string | null }[] = [];
-    for (let day = 7; day <= 11; day += 1) {
-      timeOff.push({ barber: "dani", date: addDays(today, day), reason: "Holiday", group_id: null });
-    }
+    const timeOff: { barber: string; date: string; days: number; reason: string; group_id: string | null }[] = [
+      { barber: "dani", date: addDays(today, 7), days: 5, reason: "Holiday", group_id: null },
+    ];
     for (let day = -HISTORY_DAYS; day <= 30; day += 1) {
       const date = addDays(today, day);
       if (day === 0 || !["12-25", "12-26", "01-01"].includes(date.slice(5))) continue;
       const group = randomUUID();
       for (const barber of barbers) {
-        timeOff.push({ barber: barber.key, date, reason: "Shop closed", group_id: group });
+        timeOff.push({ barber: barber.key, date, days: 1, reason: "Shop closed", group_id: group });
       }
     }
     await tx`
       insert into app.time_off (shop_id, barber_id, starts_at, ends_at, reason, group_id)
       select ${shopId}, row.barber_id,
              row.date::timestamp at time zone 'Europe/London',
-             (row.date + 1)::timestamp at time zone 'Europe/London',
+             (row.date + row.days)::timestamp at time zone 'Europe/London',
              row.reason, row.group_id
       from jsonb_to_recordset(${tx.json(timeOff.map((row) => ({ ...row, barber_id: barberId(row.barber) })))})
-        as row(barber_id uuid, date date, reason text, group_id uuid)`;
+        as row(barber_id uuid, date date, days integer, reason text, group_id uuid)`;
 
     const clientIds = clients.map(() => randomUUID());
     await tx`insert into app.clients ${tx(
@@ -132,7 +132,9 @@ try {
       })),
     )}`;
 
-    const closed = new Set(timeOff.map((row) => `${row.barber} ${row.date}`));
+    const closed = new Set(
+      timeOff.flatMap((row) => Array.from({ length: row.days }, (_, day) => `${row.barber} ${addDays(row.date, day)}`)),
+    );
     const diary = buildDiary(today, minutes, (barber, date) => closed.has(`${barber} ${date}`));
     await tx`
       insert into app.bookings

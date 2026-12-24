@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { addDays, buildDiary, weekdayOf } from "../../supabase/seed/diary";
-import { barbers, clients, hoursFor, minutesOf } from "../../supabase/seed/shop";
+import { addDays, minutesOf, weekdayOf } from "@/core/time";
+import { buildDiary } from "../../supabase/seed/diary";
+import { barbers, clients, hoursFor } from "../../supabase/seed/shop";
 
 // The seed is built around today's date, so check it on many different days.
 const days = Array.from({ length: 40 }, (_, index) => addDays("2026-12-24", index * 9));

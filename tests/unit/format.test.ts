@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPence } from "@/core/money";
+import { formatPence, parsePounds, poundsInput } from "@/core/money";
 import { formatDate, formatDuration, formatTime } from "@/core/time";
 
 describe("money", () => {
@@ -7,6 +7,16 @@ describe("money", () => {
     "shows %i pence as %s", (pence, text) => expect(formatPence(pence)).toBe(text),
   );
   it("refuses part of a penny", () => expect(() => formatPence(10.5)).toThrow(RangeError));
+});
+
+describe("prices typed by an owner", () => {
+  it.each([["22", 2200], ["22.5", 2250], ["£22.50", 2250], [" 0.05 ", 5], ["0", 0], ["19.99", 1999]])(
+    "reads %s as %i pence", (text, pence) => expect(parsePounds(text)).toBe(pence),
+  );
+  it.each(["", "-5", "22.505", "1e3", "abc", "22,50", "£"])("refuses %j", (text) => {
+    expect(parsePounds(text)).toBeNull();
+  });
+  it("shows the same price again for editing", () => expect(parsePounds(poundsInput(1999))).toBe(1999));
 });
 
 describe("times in London", () => {

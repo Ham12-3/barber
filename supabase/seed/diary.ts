@@ -1,4 +1,5 @@
-import { barbers, clients, hoursFor, minutesOf, services, type ServiceKey } from "./shop";
+import { addDays, minutesOf, weekdayOf } from "../../src/core/time";
+import { barbers, clients, hoursFor, services, type ServiceKey } from "./shop";
 
 /**
  * Works out six months of bookings. It has no database access and always gives
@@ -145,16 +146,6 @@ export function buildDiary(
     }
   }
   return bookings;
-}
-
-export function addDays(date: string, days: number): string {
-  const value = new Date(`${date}T00:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + days);
-  return value.toISOString().slice(0, 10);
-}
-
-export function weekdayOf(date: string): number {
-  return new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
 }
 
 function seededRandom(seed: number): () => number {
