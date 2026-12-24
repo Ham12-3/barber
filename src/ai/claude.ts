@@ -1,10 +1,11 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { mostMicros, type TokenCounts } from "@/core/ai-cost";
+import { mostMicros, type AiModel, type TokenCounts } from "@/core/ai-cost";
 import { env } from "@/env";
 import { reserveAiCost, settleAiCost } from "@/services/ai-usage";
 
-export type AiRequest = Anthropic.MessageCreateParamsNonStreaming;
+/** Only models whose prices we know. */
+export type AiRequest = Anthropic.MessageCreateParamsNonStreaming & { model: AiModel };
 /** One call to the model. Tests pass a scripted one. */
 export type AskModel = (request: AiRequest, options: { timeout: number }) => Promise<Anthropic.Message>;
 
@@ -25,7 +26,7 @@ export async function askWithinBudget(
   ask: AskModel, where: { shopId: string; conversationId: string | null }, request: AiRequest,
   { timeout, now }: { timeout: number; now: Date },
 ): Promise<AiAnswer> {
-  const model = env.AI_MODEL;
+  const { model } = request;
   const most = mostMicros(model, Buffer.byteLength(JSON.stringify(request)), request.max_tokens);
   const reservation = await reserveAiCost(where.shopId, { conversationId: where.conversationId, model, most }, now);
   if (!reservation) return { ok: false, error: "over_budget" };

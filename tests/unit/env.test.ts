@@ -4,7 +4,7 @@ const hosted = {
   DATABASE_URL: "postgresql://app_login.ref:secret@aws.example.com:6543/postgres", DATABASE_CA_CERT: "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----",
   SUPABASE_URL: "https://ref.example.com", SUPABASE_PUBLISHABLE_KEY: "sb_publishable", SUPABASE_SECRET_KEY: "sb_secret",
   HASH_SECRET: "h".repeat(40), CRON_SECRET: "c".repeat(40), APP_URL: "https://book.example.com",
-  AI_MODEL: "claude-opus-5-6", ANTHROPIC_API_KEY: "", RESEND_API_KEY: "re_1234567890", EMAIL_FROM: "bookings@example.com",
+  AI_MODEL: "claude-opus-5-6", AI_DRAFT_MODEL: "", ANTHROPIC_API_KEY: "", RESEND_API_KEY: "re_1234567890", EMAIL_FROM: "bookings@example.com",
   WHATSAPP_APP_SECRET: "", WHATSAPP_VERIFY_TOKEN: "", WHATSAPP_ACCESS_TOKEN: "",
 };
 const load = async (changes: Partial<Record<keyof typeof hosted, string>> = {}) => {
@@ -25,8 +25,15 @@ describe("settings for a hosted app", () => {
     ["HASH_SECRET", "local-only-hash-secret-0123456789abcdef"], ["CRON_SECRET", "local-only-cron-secret-0123456789abcdef"],
     ["APP_URL", "http://book.example.com"], ["RESEND_API_KEY", ""], ["EMAIL_FROM", ""], ["EMAIL_FROM", "not an address"],
     ["DATABASE_CA_CERT", "not a certificate"], ["DATABASE_CA_CERT", ""], ["AI_MODEL", "a-model-we-have-no-price-for"],
+    ["AI_DRAFT_MODEL", "a-model-we-have-no-price-for"],
   ] as const)("refuse to start when %s is %j", async (name, value) => {
     await expect(load({ [name]: value })).rejects.toThrow(`Missing or invalid settings: ${name}.`);
+  });
+
+  it("can use another model for drafts, or the same one", async () => {
+    expect((await load()).env.AI_DRAFT_MODEL).toBe("claude-opus-5-6");
+    const { env } = await load({ AI_DRAFT_MODEL: "claude-sonnet-5-6" });
+    expect(env).toMatchObject({ AI_MODEL: "claude-opus-5-6", AI_DRAFT_MODEL: "claude-sonnet-5-6" });
   });
 
   it("need all of WhatsApp or none of it, and never the example values", async () => {

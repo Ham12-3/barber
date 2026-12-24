@@ -23,6 +23,8 @@ const schema = z.object({
   APP_URL: z.url({ protocol: /^https?$/ }),
   /** Only models whose prices we know, so the spending cap always works. */
   AI_MODEL: z.enum(AI_MODELS),
+  /** Writes win-back drafts. Empty means the same model as the chat. */
+  AI_DRAFT_MODEL: optional(z.enum(AI_MODELS)),
   /** Without a key the site still runs, and clients get the booking form. */
   ANTHROPIC_API_KEY: optional(z.string()),
   /** Real email. Needed as soon as the database is hosted. */
@@ -56,6 +58,7 @@ const schema = z.object({
   }
 }).transform(({ WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, WHATSAPP_ACCESS_TOKEN, ...settings }) => ({
   ...settings,
+  AI_DRAFT_MODEL: settings.AI_DRAFT_MODEL ?? settings.AI_MODEL,
   whatsapp: WHATSAPP_APP_SECRET && WHATSAPP_VERIFY_TOKEN && WHATSAPP_ACCESS_TOKEN
     ? { appSecret: WHATSAPP_APP_SECRET, verifyToken: WHATSAPP_VERIFY_TOKEN, accessToken: WHATSAPP_ACCESS_TOKEN } : null,
 }));

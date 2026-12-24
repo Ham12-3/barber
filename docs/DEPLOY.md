@@ -65,7 +65,7 @@ Not built or tried yet. It would show ChairFull online with made-up data, not se
    | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | From Supabase's API settings |
    | `HASH_SECRET`, `CRON_SECRET` | A different random value each: `openssl rand -hex 32` |
    | `APP_URL` | `https://book.example.com` |
-   | `AI_MODEL` | `claude-opus-5-6` |
+   | `AI_MODEL`, `AI_DRAFT_MODEL` | `claude-opus-5-6` for the chat, `claude-sonnet-5-6` for win-back drafts |
    | `ANTHROPIC_API_KEY` | A new key for the live app, with a monthly limit set in the Claude Console |
    | `RESEND_API_KEY`, `EMAIL_FROM` | Your Resend key, and `bookings@book.example.com` |
 

@@ -26,7 +26,7 @@ Then open <http://localhost:3000>.
 
 ### Turn on the AI
 
-Without an API key, clients get the booking form. To get the chat, put a key from the [Claude Console](https://platform.claude.com) on the `ANTHROPIC_API_KEY` line of `.env.local`, then restart `pnpm dev`. Chats are charged to that key, up to £30 a month for each shop. `AI_MODEL` picks the model.
+Without an API key, clients get the booking form. To get the chat, put a key from the [Claude Console](https://platform.claude.com) on the `ANTHROPIC_API_KEY` line of `.env.local`, then restart `pnpm dev`. Chats are charged to that key, up to £30 a month for each shop. `AI_MODEL` picks the model for the chat, and `AI_DRAFT_MODEL` the one that writes win-back messages.
 
 ### Read the messages
 

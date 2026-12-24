@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { draftWinback } from "@/ai/winback";
+import { costMicros } from "@/core/ai-cost";
 import { addDays, londonInstant } from "@/core/time";
 import { pool } from "@/db/connection";
+import { env } from "@/env";
 import { bookOnline, type OnlineBooking } from "@/services/bookings";
 import { findUnsubscribe, optOutForClient, unsubscribe } from "@/services/consent";
 import { deliverDue } from "@/services/outbox";
@@ -125,8 +127,12 @@ describe("drafting", () => {
     const asked = JSON.stringify(ai.requests);
     expect(asked).not.toContain("Test Client");
     expect(asked).not.toContain("client@example.com");
-    const usage = await admin`select kind, is_reservation, conversation_id, cost_micros::integer as cost from app.usage_records where shop_id = ${shop.id}`;
-    expect([...usage]).toEqual([{ kind: "ai", is_reservation: false, conversation_id: null, cost: 800 }]);
+    // Counted at the price of the model that wrote it, not the chat's.
+    const model = env.AI_DRAFT_MODEL;
+    expect(ai.requests.map((request) => request.model)).toEqual([model]);
+    const cost = costMicros(model, { input: 100, cacheWrite: 0, cacheRead: 1000, output: 10 });
+    const usage = await admin`select kind, model, is_reservation, conversation_id, cost_micros::integer as cost from app.usage_records where shop_id = ${shop.id}`;
+    expect([...usage]).toEqual([{ kind: "ai", model, is_reservation: false, conversation_id: null, cost }]);
   });
 
   it("uses plain wording when the AI is off, fails, or makes something up", async () => {

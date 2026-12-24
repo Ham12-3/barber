@@ -177,7 +177,7 @@ Moving and cancelling work the same way, and also need a verified client.
 - The usual gap is the median number of days between visits marked as done. Two services on one day are one visit.
 - A past booking nobody has marked counts as "booked", so someone who may have just been in is never flagged.
 - The owner sees overdue clients at `/clients`, including those who can't be emailed because they haven't said yes.
-- Drafts are written only when the owner asks, which saves money. The AI gets the shop, usual service, usual barber and weeks away, but never the client's name or email.
+- Drafts are written only when the owner asks, which saves money. They use Claude Sonnet 5.6 (`AI_DRAFT_MODEL`), at half the price of the Opus 5.6 used for the chat, because an owner checks every one. The AI gets the shop, usual service, usual barber and weeks away, but never the client's name or email.
 - A draft with digits, prices, links or words such as "free" or "discount" is thrown away for our standard wording. So is any failure, or a spent budget. The owner's own edits are not checked this way.
 - All the rules are checked again as the message goes out. If the client has booked or opted out by then, it isn't sent. The database also refuses a second message within 30 days.
 - "Not this time" hides a client for 30 days.

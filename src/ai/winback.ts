@@ -19,7 +19,7 @@ export async function draftWinback(
   const plain = { text: plainDraft(facts.barber), by: "template" } as const;
   if (!ask) return plain;
   const answered = await askWithinBudget(ask, { shopId, conversationId: null }, {
-    model: env.AI_MODEL,
+    model: env.AI_DRAFT_MODEL,
     // Includes the model's thinking.
     max_tokens: 2000,
     output_config: { effort: "low" },
