@@ -599,6 +599,8 @@ export type Database = {
           last_message_at: string;
           session_token_hash: string;
           shop_id: string;
+          turn_id: string | null;
+          turn_until: string | null;
           verified_until: string | null;
         };
         ComputedFields: never;
@@ -613,6 +615,8 @@ export type Database = {
           last_message_at?: string;
           session_token_hash: string;
           shop_id: string;
+          turn_id?: string | null;
+          turn_until?: string | null;
           verified_until?: string | null;
         };
         Update: {
@@ -626,6 +630,8 @@ export type Database = {
           last_message_at?: string;
           session_token_hash?: string;
           shop_id?: string;
+          turn_id?: string | null;
+          turn_until?: string | null;
           verified_until?: string | null;
         };
         Relationships: [
@@ -1458,6 +1464,18 @@ export type Database = {
         }[];
       };
       can_manage_barber: { Args: { barber: string }; Returns: boolean };
+      client_change_booking: {
+        Args: {
+          at_time: string;
+          booking: string;
+          chat: string;
+          new_end?: string;
+          new_pence?: number;
+          new_start?: string;
+          to_barber?: string;
+        };
+        Returns: string;
+      };
       client_for_staff_booking: {
         Args: { client_email: string; client_name: string; shop: string };
         Returns: string;
@@ -1468,6 +1486,15 @@ export type Database = {
       own_barber_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       owned_barber_shop: { Args: { barber: string }; Returns: string };
       owned_shop_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
+      queue_owner_email: {
+        Args: {
+          message_body: string;
+          message_key: string;
+          message_kind: string;
+          message_subject: string;
+        };
+        Returns: string[];
+      };
       remove_barber_login: { Args: { barber: string }; Returns: string };
       shop_id_for_booking_link: {
         Args: { wanted_hash: string };

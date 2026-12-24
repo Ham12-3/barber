@@ -1,6 +1,6 @@
 import "server-only";
 import { PostgresError, type TransactionSql } from "postgres";
-import type { BusyPeriod, CalendarPort, DiaryEntry, MoveAnswer, StatusAnswer } from "./port";
+import type { BusyPeriod, CalendarPort, ClientAnswer, DiaryEntry, MoveAnswer, StatusAnswer } from "./port";
 
 /** Postgres refused because the time is already taken, held or off. */
 export const isClash = (error: unknown) => error instanceof PostgresError && error.code === "23P01";
@@ -38,6 +38,13 @@ export function ownDiary(tx: TransactionSql): CalendarPort {
     async setStatus(bookingId, status, now) {
       const [row] = await tx<{ answer: StatusAnswer }[]>`
         select app.staff_set_booking_status(${bookingId}, ${status}, ${now}) as answer`;
+      return row?.answer ?? "not_found";
+    },
+    async changeForClient(conversationId, bookingId, now, to) {
+      const [row] = await tx<{ answer: ClientAnswer }[]>`
+        select app.client_change_booking(
+          ${conversationId}, ${bookingId}, ${now}, ${to?.barber_id ?? null}, ${to?.starts_at ?? null},
+          ${to?.ends_at ?? null}, ${to?.price_pence ?? null}) as answer`;
       return row?.answer ?? "not_found";
     },
   };

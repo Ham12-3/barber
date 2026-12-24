@@ -14,12 +14,15 @@ export type NewBooking = Busy & {
   name_on_booking: string;
   price_pence: number;
   source: Enums["booking_source"];
+  credited_to?: Enums["booking_credit"];
+  conversation_id?: string;
   marketing_requested?: boolean;
   request_key?: string;
 };
 
 export type StatusAnswer = "ok" | "not_found" | "not_started" | "not_open";
 export type MoveAnswer = "ok" | "not_found" | "not_open";
+export type ClientAnswer = "ok" | "not_verified" | "not_found" | "not_open" | "too_late";
 
 /**
  * The diary. Services use this to find busy times and to make or change
@@ -39,4 +42,12 @@ export type CalendarPort = {
   move(bookingId: string, to: Busy & { barber_id: string }): Promise<MoveAnswer>;
   /** Staff only. "confirmed" undoes a completed or no-show mark. */
   setStatus(bookingId: string, status: Enums["booking_status"], now: Date): Promise<StatusAnswer>;
+  /**
+   * A client moving their own booking, or cancelling it when "to" is null. The
+   * diary itself checks that this chat has proved whose booking it is.
+   */
+  changeForClient(
+    conversationId: string, bookingId: string, now: Date,
+    to: (Busy & { barber_id: string; price_pence: number }) | null,
+  ): Promise<ClientAnswer>;
 };
