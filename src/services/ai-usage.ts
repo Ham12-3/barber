@@ -24,7 +24,7 @@ export async function hasAiBudget(shopId: string, now: Date): Promise<boolean> {
  * slip past together.
  */
 export async function reserveAiCost(
-  shopId: string, input: { conversationId: string; model: AiModel; most: number }, now: Date,
+  shopId: string, input: { conversationId: string | null; model: AiModel; most: number }, now: Date,
 ): Promise<string | null> {
   return asVisitor(shopId, async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${`ai-cap:${shopId}`}, 0))`;

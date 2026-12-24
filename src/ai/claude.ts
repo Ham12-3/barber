@@ -22,7 +22,7 @@ export type AiAnswer = { ok: true; message: Anthropic.Message } | { ok: false; e
 
 /** Makes one call inside the shop's spending cap, and records what it cost. */
 export async function askWithinBudget(
-  ask: AskModel, where: { shopId: string; conversationId: string }, request: AiRequest,
+  ask: AskModel, where: { shopId: string; conversationId: string | null }, request: AiRequest,
   { timeout, now }: { timeout: number; now: Date },
 ): Promise<AiAnswer> {
   const model = env.AI_MODEL;

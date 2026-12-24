@@ -9,6 +9,8 @@ import { LINK_DAYS_AFTER } from "./links";
 import { allowAttempt } from "./rate-limit";
 import type { Result } from "./result";
 import { hashToken, keyedHash } from "./secrets";
+import { hasOptedOut } from "./consent";
+import { invitedBy } from "./winback-credit";
 
 /** Bookings made by clients themselves. Staff bookings are in staff-bookings.ts. */
 
@@ -32,6 +34,8 @@ export type OnlineBooking = {
   formKey: string;
   /** The visitor's network address, for rate limits. Never stored as it is. */
   address: string;
+  /** From a win-back message's own link. Only ever used to credit the booking. */
+  invite?: string | null;
   /** Set when the AI took the booking, so the result can be traced to the chat. */
   chat?: { conversationId: string; proposalId: string };
 };
@@ -117,18 +121,20 @@ async function book(
     where client_id = ${client.id} and status = 'confirmed' and ends_at > ${now}`;
   if ((upcoming?.count ?? 0) >= MOST_UPCOMING) return { ok: false, error: "refused" } as const;
 
-  if (added && input.marketingWording) {
+  // An opt-out outlives a deleted record. Only the address itself can undo it.
+  if (added && input.marketingWording && !(await hasOptedOut(tx, shopId, input.email))) {
     await tx`
       insert into app.consent_records (shop_id, client_id, purpose, granted, wording, source)
       values (${shopId}, ${client.id}, 'marketing_email', true, ${input.marketingWording}, 'booking_form')`;
   }
+  const invite = input.invite ? await invitedBy(tx, input.invite, client.id, now) : null;
   const bookingId = await ownDiary(tx).add({
     shop_id: shopId, barber_id: slot.barber_id, service_id: input.serviceId, client_id: client.id,
     starts_at: slot.starts_at, ends_at: slot.ends_at, price_pence: slot.price_pence,
     name_on_booking: input.name,
     ...(input.chat
       ? { source: "ai", credited_to: "ai", conversation_id: input.chat.conversationId } as const
-      : { source: "form" } as const),
+      : { source: "form", ...(invite ? { credited_to: "winback", winback_message_id: invite } as const : {}) } as const),
     marketing_requested: input.marketingWording !== null, request_key: requestKey,
   });
   await tx`

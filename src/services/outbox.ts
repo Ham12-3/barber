@@ -1,14 +1,15 @@
 import "server-only";
 import type { TransactionSql } from "postgres";
 import {
-  cancelledEmail, confirmedEmail, movedEmail, offerEmail, reminderEmail, waitlistEmail, type Email,
+  cancelledEmail, confirmedEmail, movedEmail, offerEmail, reminderEmail, waitlistEmail, winbackEmail, type Email,
 } from "@/core/emails";
 import { minutesOf } from "@/core/time";
 import { asJob } from "@/db/context";
 import { env } from "@/env";
 import { messenger } from "@/messaging";
-import { LINK_DAYS_AFTER, linkToken, linkUrl } from "./links";
+import { LINK_DAYS_AFTER, linkToken, linkUrl, winbackUrl } from "./links";
 import { hashToken } from "./secrets";
+import { releaseMessage } from "./winback";
 
 /** Waits 1, 4, 9 ... minutes between tries, so about two hours in all. */
 const MOST_ATTEMPTS = 8;
@@ -19,6 +20,7 @@ const MOST_AT_ONCE = 50;
 type Queued = {
   kind: string; to_address: string; subject: string; body: string; attempts: number;
   booking_id: string | null; slot_offer_id: string | null; waitlist_entry_id: string | null;
+  winback_message_id: string | null;
 };
 const after = (now: Date, minutes: number) => new Date(now.getTime() + minutes * 60_000);
 
@@ -43,13 +45,13 @@ export async function deliver(shopId: string, messageIds: string[], now = new Da
       set status = 'sending', attempts = attempts + 1, send_after = ${after(now, STUCK_MINUTES)}
       where id = ${id} and channel = 'email' and attempts < ${MOST_ATTEMPTS}
         and (status = 'queued' or (status = 'sending' and send_after <= ${now}))
-      returning kind, to_address, subject, body, attempts, booking_id, slot_offer_id, waitlist_entry_id`);
+      returning kind, to_address, subject, body, attempts, booking_id, slot_offer_id, waitlist_entry_id, winback_message_id`);
     if (!message) continue;
     try {
       // A transaction of its own. Holding the message's row while reading the
       // booking could deadlock with someone changing that booking.
       const email = message.body
-        ? { subject: message.subject, body: message.body } : await asJob(shopId, (tx) => write(tx, message, now));
+        ? { subject: message.subject, body: message.body } : await asJob(shopId, (tx) => write(tx, shopId, message, now));
       if (!email) {
         // Out of date by now, such as a reminder for a booking just cancelled.
         await asJob(shopId, (tx) => tx`update app.outbound_messages set status = 'cancelled' where id = ${id}`);
@@ -72,10 +74,17 @@ export async function deliver(shopId: string, messageIds: string[], now = new Da
 }
 
 /** The email as it should read now, or null if there is no longer any point. */
-async function write(tx: TransactionSql, message: Queued, now: Date): Promise<Email | null> {
+async function write(tx: TransactionSql, shopId: string, message: Queued, now: Date): Promise<Email | null> {
   if (message.booking_id) return writeBooking(tx, message.kind, message.booking_id, now);
   if (message.slot_offer_id) return writeOffer(tx, message.slot_offer_id, now);
   if (message.waitlist_entry_id) return writeWaitlist(tx, message.waitlist_entry_id);
+  if (message.winback_message_id) {
+    const id = message.winback_message_id;
+    const released = await releaseMessage(tx, shopId, id, now);
+    return released && winbackEmail({
+      ...released, link: winbackUrl(released.shop.slug, id), stopLink: linkUrl("unsubscribe-link", id),
+    });
+  }
   throw new Error(`Nothing to write for ${message.kind}`);
 }
 

@@ -812,6 +812,7 @@ export type Database = {
           subject: string;
           to_address: string;
           waitlist_entry_id: string | null;
+          winback_message_id: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -833,6 +834,7 @@ export type Database = {
           subject?: string;
           to_address: string;
           waitlist_entry_id?: string | null;
+          winback_message_id?: string | null;
         };
         Update: {
           attempts?: number;
@@ -853,6 +855,7 @@ export type Database = {
           subject?: string;
           to_address?: string;
           waitlist_entry_id?: string | null;
+          winback_message_id?: string | null;
         };
         Relationships: [
           {
@@ -888,6 +891,13 @@ export type Database = {
             columns: ["shop_id", "waitlist_entry_id"];
             isOneToOne: false;
             referencedRelation: "waitlist_entries";
+            referencedColumns: ["shop_id", "id"];
+          },
+          {
+            foreignKeyName: "outbound_messages_shop_id_winback_message_id_fkey";
+            columns: ["shop_id", "winback_message_id"];
+            isOneToOne: false;
+            referencedRelation: "winback_messages";
             referencedColumns: ["shop_id", "id"];
           },
         ];
@@ -1439,6 +1449,7 @@ export type Database = {
           approved_by: string | null;
           client_id: string;
           created_at: string;
+          dismissed_at: string | null;
           draft: string;
           final_text: string | null;
           id: string;
@@ -1447,6 +1458,8 @@ export type Database = {
           sent_at: string | null;
           shop_id: string;
           status: Database["app"]["Enums"]["winback_status"];
+          unsubscribe_hash: string | null;
+          written_by: string;
         };
         ComputedFields: never;
         Insert: {
@@ -1454,6 +1467,7 @@ export type Database = {
           approved_by?: string | null;
           client_id: string;
           created_at?: string;
+          dismissed_at?: string | null;
           draft: string;
           final_text?: string | null;
           id?: string;
@@ -1462,12 +1476,15 @@ export type Database = {
           sent_at?: string | null;
           shop_id: string;
           status?: Database["app"]["Enums"]["winback_status"];
+          unsubscribe_hash?: string | null;
+          written_by?: string;
         };
         Update: {
           approved_at?: string | null;
           approved_by?: string | null;
           client_id?: string;
           created_at?: string;
+          dismissed_at?: string | null;
           draft?: string;
           final_text?: string | null;
           id?: string;
@@ -1476,6 +1493,8 @@ export type Database = {
           sent_at?: string | null;
           shop_id?: string;
           status?: Database["app"]["Enums"]["winback_status"];
+          unsubscribe_hash?: string | null;
+          written_by?: string;
         };
         Relationships: [
           {
@@ -1585,11 +1604,16 @@ export type Database = {
         };
         Returns: string;
       };
+      client_conversation_ids: { Args: { who: string }; Returns: string[] };
       client_for_staff_booking: {
         Args: { client_email: string; client_name: string; shop: string };
         Returns: string;
       };
       current_shop_id: { Args: Record<PropertyKey, never>; Returns: string };
+      delete_client_data: {
+        Args: { suppression_hash: string; who: string };
+        Returns: string;
+      };
       link_change_booking: {
         Args: {
           at_time: string;
@@ -1622,6 +1646,10 @@ export type Database = {
       };
       shop_id_for_offer: { Args: { wanted_hash: string }; Returns: string };
       shop_id_for_slug: { Args: { wanted: string }; Returns: string };
+      shop_id_for_unsubscribe: {
+        Args: { wanted_hash: string };
+        Returns: string;
+      };
       shop_id_for_waitlist_link: {
         Args: { wanted_hash: string };
         Returns: string;

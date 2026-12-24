@@ -17,6 +17,7 @@ export type NewBooking = Busy & {
   credited_to?: Enums["booking_credit"];
   conversation_id?: string;
   slot_offer_id?: string;
+  winback_message_id?: string;
   marketing_requested?: boolean;
   request_key?: string;
 };

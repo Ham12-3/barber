@@ -22,7 +22,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/s/[
   const base = `/s/${shop.slug}/book`;
   const services = await listPublicServices(shop.id);
   const service = services.find((item) => item.id === query.service);
-  if (!service) return <ChooseService base={base} services={services} />;
+  if (!service) return <ChooseService base={base} services={services} invite={query.invite} />;
 
   const now = new Date();
   if (query.at && query.with) {
@@ -36,7 +36,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/s/[
   return <ChooseTime base={base} shop={shop} service={service} query={query} now={now} />;
 }
 
-function ChooseService({ base, services }: { base: string; services: PublicService[] }) {
+function ChooseService({ base, services, invite }: { base: string; services: PublicService[]; invite?: string }) {
   const range = (low: string, high: string) => (low === high ? low : `from ${low}`);
   return (
     <main className="py-6">
@@ -45,7 +45,7 @@ function ChooseService({ base, services }: { base: string; services: PublicServi
       <ul className="flex flex-col gap-2">
         {services.map((service) => (
           <RowLink
-            key={service.id} href={slotHref(base, { service: service.id })} title={service.name}
+            key={service.id} href={slotHref(base, { service: service.id, invite })} title={service.name}
             detail={[range(`${service.least_minutes} min`, `${service.most_minutes} min`), service.description].filter(Boolean).join(". ")}
             aside={range(formatPence(service.least_pence), formatPence(service.most_pence))}
           />
@@ -59,7 +59,7 @@ async function ChooseTime({ base, shop, service, query, now, gone }: {
   base: string; shop: PublicShop; service: PublicService; query: SlotQuery; now: Date; gone?: boolean;
 }) {
   const barber = service.barbers.find((item) => item.id === query.barber);
-  const chosen = { service: service.id, barber: barber?.id };
+  const chosen = { service: service.id, barber: barber?.id, invite: query.invite };
   const dates = datePages(base, { ...query, ...chosen }, now);
   const result = await findAvailability(shop.id, {
     serviceId: service.id, barberId: barber?.id ?? null, from: dates.from, days: DAYS_SHOWN,
@@ -69,7 +69,7 @@ async function ChooseTime({ base, shop, service, query, now, gone }: {
 
   return (
     <main className="py-6">
-      <PageHeading title={service.name} back={{ href: base, label: "All services" }}>Pick a barber, a day and a time.</PageHeading>
+      <PageHeading title={service.name} back={{ href: slotHref(base, { invite: query.invite }), label: "All services" }}>Pick a barber, a day and a time.</PageHeading>
       {gone && <Notice strong>Sorry, that time has gone. Please choose another.</Notice>}
       <BarberChoice
         people={people} current={barber?.id}
@@ -84,7 +84,7 @@ async function ChooseTime({ base, shop, service, query, now, gone }: {
       <p className="mt-6 rounded-lg border border-dashed p-5">
         Nothing suits?{" "}
         <Link
-          href={slotHref(`/s/${shop.slug}/waitlist`, { ...chosen, date: query.date })}
+          href={slotHref(`/s/${shop.slug}/waitlist`, { service: service.id, barber: barber?.id, date: query.date })}
           className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
         >
           Join the waitlist
@@ -98,7 +98,7 @@ async function ChooseTime({ base, shop, service, query, now, gone }: {
 function Confirm({ base, shop, service, query, slot }: {
   base: string; shop: PublicShop; service: PublicService; query: SlotQuery; slot: Slot;
 }) {
-  const back = slotHref(base, { service: service.id, barber: query.barber, from: londonDate(slot.starts_at), date: londonDate(slot.starts_at) });
+  const back = slotHref(base, { service: service.id, barber: query.barber, invite: query.invite, from: londonDate(slot.starts_at), date: londonDate(slot.starts_at) });
   return (
     <main className="py-6">
       <PageHeading title="Check and book" back={{ href: back, label: "Change time" }} />
@@ -116,6 +116,7 @@ function Confirm({ base, shop, service, query, slot }: {
           <input type="hidden" name="at" value={slot.starts_at.toISOString()} />
           <input type="hidden" name="pence" value={slot.price_pence} />
           <input type="hidden" name="key" value={randomUUID()} />
+          {query.invite && <input type="hidden" name="invite" value={query.invite} />}
           <Field name="name" label="Your name" autoComplete="name" required maxLength={120} />
           <Field
             name="email" label="Email" type="email" autoComplete="email" inputMode="email" required maxLength={254}

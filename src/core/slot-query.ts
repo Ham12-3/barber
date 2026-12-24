@@ -16,6 +16,8 @@ export const slotQuery = z.object({
   /** The chosen start, and who it is with. */
   at: optional(z.iso.datetime()),
   with: optional(z.uuid()),
+  /** From a win-back email, so the booking can be credited to it. Proves nothing else. */
+  invite: optional(z.string().regex(/^[\w-]{43}$/)),
 });
 export type SlotQuery = z.infer<typeof slotQuery>;
 
@@ -30,7 +32,7 @@ export function datePages(base: string, query: SlotQuery, now: Date) {
   const today = londonDate(now);
   const from = query.from && query.from > today ? query.from : today;
   const page = (first: string) =>
-    slotHref(base, { service: query.service, barber: query.barber, from: first });
+    slotHref(base, { service: query.service, barber: query.barber, invite: query.invite, from: first });
   const before = addDays(from, -DAYS_SHOWN);
   return {
     from,

@@ -90,6 +90,17 @@ export const offerEmail = (data: {
   ),
 });
 
+/** The owner has read and approved the text. Everything else is fixed. */
+export const winbackEmail = (data: { shop: Shop; text: string; link: string; stopLink: string }): Email => ({
+  subject: `Time for your next visit to ${data.shop.name}?`,
+  body: lines(
+    data.text,
+    `Book a time here:\n${data.link}`,
+    [data.shop.name, ...(data.shop.address ? [data.shop.address] : [])].join("\n"),
+    `You're getting this because you said yes to offers and reminders from ${data.shop.name}. Stop them here:\n${data.stopLink}`,
+  ),
+});
+
 export const waitlistEmail = (data: {
   shop: Shop; service: string; barber: string | null; wanted: Wanted; leaveLink: string;
 }): Email => ({
