@@ -1,0 +1,250 @@
+# ChairFull: version 1 plan
+
+Status: **waiting for approval**. Written 24 December 2026. No application code exists yet.
+
+## 1. Decisions already made
+
+| Question | Decision |
+|---|---|
+| Diary | ChairFull is the shop's only diary. Barbers can add walk-ins and phone bookings quickly. |
+| Shops | You set up each shop by hand. The database supports many shops from day one. |
+| Waitlist offers | The slot is held for up to 3 people in turn, then returns to public sale. |
+| First booking | No email code needed. Protected by rate limits and a cap of 3 upcoming bookings per email. |
+| Marketing | Separate, unticked opt-in box. No tick means no win-back messages. |
+
+## 2. How it fits together
+
+- **One Next.js app** serves the public chat, the booking form, the barber day view and the owner dashboard.
+- **One booking service** makes every booking change. The AI, the form, waitlist claims and staff screens all call it, so the rules live in one place.
+- **Calendar interface:** the booking service talks to the diary through `CalendarPort`. Version 1 has one implementation, our own database. An outside calendar can be added later.
+- **Outgoing messages** are saved in the same transaction as the booking change, then sent. If sending fails, the booking is safe and the message is retried.
+- **AI:** Anthropic Messages API with our own tool loop. We run the loop because the server must check identity, limits and approvals on every tool call.
+
+### Database access
+
+Supabase's service key bypasses row level security, so the app will not use it for normal work.
+
+| Who | Database role | What limits it |
+|---|---|---|
+| Owner or barber | `authenticated` | Their login and their shop membership |
+| Public visitor and AI tools | `shop_visitor` | One shop, set by the server for each transaction |
+| Scheduled jobs | `job_runner` | One shop at a time, only the tables it needs |
+
+- None of these roles can bypass row level security.
+- Tables live in a private `app` schema that Supabase's public data API does not expose.
+- Barbers read their day through a function that returns no client contact details.
+
+## 3. Database schema
+
+Every table has `id`, `shop_id` and `created_at` unless noted. Foreign keys include `shop_id`, so a row can never point at another shop's data. Times are `timestamptz` in UTC. Prices are whole pence.
+
+### Shop and staff
+
+| Table | Main columns | Notes |
+|---|---|---|
+| `shops` | slug, name, address, timezone, cancel_cutoff_minutes, offer_minutes, overdue_multiplier, ai_cap_pence, chat_retention_days | No `shop_id`; this is the shop |
+| `shop_members` | user_id, role (owner or barber), barber_id | An owner can also be a barber |
+| `barbers` | display_name, active, sort_order | Row is locked while a booking is made |
+| `services` | name, description, duration_minutes, price_pence, active | |
+| `barber_services` | barber_id, service_id, price_pence, duration_minutes | Last two are optional overrides |
+| `working_hours` | barber_id, weekday, kind (work or break), start_time, end_time | Local London times, so clock changes work |
+| `time_off` | barber_id, starts_at, ends_at, reason, group_id | A shop closure is one row per barber with a shared group |
+
+### Clients and bookings
+
+| Table | Main columns | Notes |
+|---|---|---|
+| `clients` | name, email, anonymised_at | Email is unique within a shop, ignoring case |
+| `client_channels` | client_id, kind, address, verified_at | Holds verified WhatsApp numbers in phase 7 |
+| `bookings` | client_id, barber_id, service_id, starts_at, ends_at, status, price_pence, name_on_booking, source, credited_to, conversation_id, slot_offer_id, winback_message_id | Client is optional, for walk-ins |
+| `busy_periods` | barber_id, during, kind, booking_id, slot_offer_id, time_off_id | **Double-booking guard**, see below |
+| `booking_links` | booking_id, token_hash, expires_at | Opens one booking only |
+
+Booking statuses: `confirmed`, `completed`, `no_show`, `cancelled`.
+
+**Double-booking guard.** Database triggers write a `busy_periods` row for every live booking, held offer and time off. A Postgres exclusion constraint then rejects any overlap for the same barber:
+
+```sql
+exclude using gist (barber_id with =, during with &&)
+```
+
+This also stops a booking landing on a held slot or on time off. Opening hours and breaks are checked in the same transaction, after locking the barber's row.
+
+**Traceable results.** `credited_to` is `ai`, `waitlist`, `winback` or empty. A database check requires the matching conversation, offer or message to be present. Each booking has one credit, in this order: win-back, waitlist, AI.
+
+### Conversations and identity
+
+| Table | Main columns | Notes |
+|---|---|---|
+| `conversations` | channel, session_token_hash, client_id, verified_until, ai_paused, handover_reason, handover_at | Verification lasts 30 minutes |
+| `messages` | conversation_id, author (client, ai, staff or system), content, tool_data | Deleted after 6 months; the conversation row stays for results |
+| `booking_proposals` | conversation_id, action, details, shown_at, expires_at, used_at | Exact details the client must agree to |
+| `verification_codes` | conversation_id, client_id, code_hash, expires_at, attempts, used_at | 10 minutes, single use, 5 attempts |
+
+### Waitlist and win-back
+
+| Table | Main columns | Notes |
+|---|---|---|
+| `waitlist_entries` | client_id, service_id, barber_id, weekdays, earliest_time, latest_time, from_date, to_date, status | Barber is optional |
+| `slot_offers` | waitlist_entry_id, barber_id, starts_at, ends_at, token_hash, expires_at, round, status, freed_by_booking_id | One open offer per slot and per person |
+| `winback_messages` | client_id, draft, final_text, status, approved_by, sent_at, link_token_hash | The 30-day limit is enforced when sending |
+| `consent_records` | client_id, purpose, granted, wording, source | Add-only history |
+| `marketing_suppressions` | email_hash | Keeps an opt-out after a client is deleted |
+
+### Operations
+
+| Table | Main columns | Notes |
+|---|---|---|
+| `outbound_messages` | channel, kind, to_address, body, send_after, status, attempts, dedupe_key | The dedupe key stops repeat sends |
+| `webhook_events` | provider, event_id, received_at, processed_at | Unique, so repeats do nothing |
+| `usage_records` | kind, model, units, cost_micros, currency, conversation_id | Millionths of a currency unit; rounded only on screen |
+| `rate_limits` | key_hash, window_start, count | |
+| `audit_log` | actor_type, actor_id, action, target, details | No message text or codes |
+
+## 4. How the risky parts work
+
+**Booking by chat**
+1. `create_booking` checks everything and saves a proposal. Nothing is booked.
+2. The client sees the service, barber, date, time and price.
+3. The client replies in a new message. Only then can the AI call `create_booking` again with that proposal.
+4. The server rejects the call if no client message arrived after the proposal was shown, or if any detail has changed.
+5. If the slot has gone, the tool returns the next 3 free times.
+
+Moving and cancelling work the same way, and also need a verified client.
+
+**One-time codes**
+- The reply is always "If that email matches a booking, we've sent a code". Sending happens in the background, so response time gives nothing away.
+- The code goes into a separate form and never reaches the AI.
+
+**Cancellation filler**
+- Offers go out between 08:00 and 21:00: 30 minutes long, 15 if the slot is under 24 hours away, 10 if under 4 hours, none under 1 hour.
+- A cancellation outside those hours stays on public sale and is offered at 08:00 if still free.
+- Claiming needs a button press. The claim checks the expiry time in the database, so a late job cannot let an expired claim through.
+
+**Spending cap**
+- Before each AI call, the server reserves the most that call could cost. If the cap would be passed, the client sees the booking form instead.
+- Suggested default cap: £30 per shop per month.
+
+## 5. Folder structure
+
+```
+src/
+  app/
+    s/[shopSlug]/          public chat, booking form
+    b/[token]/             manage a booking
+    offer/[token]/         claim a waitlist offer
+    unsubscribe/[token]/
+    (staff)/today/         barber day view
+    (staff)/dashboard/     owner results, inbox, win-back, settings
+    dev/inbox/             fake messages, disabled in production
+    api/chat/  api/jobs/tick/  api/webhooks/whatsapp/
+  core/                    plain logic, no database or network
+    availability/  time/  money/  winback/  waitlist/
+  services/                bookings, clients, waitlist, winback, reporting
+  calendar/                CalendarPort and our own implementation
+  ai/                      tool loop, system prompt, one file per tool
+  messaging/               adapter interface; fake, email, whatsapp
+  db/                      connection, roles, generated types
+  components/
+supabase/
+  migrations/  seed/
+tests/
+  unit/  integration/  e2e/  conversations/
+docs/
+CLAUDE.md
+```
+
+## 6. Technology choices
+
+| Need | Choice | Why |
+|---|---|---|
+| Local database | Supabase CLI with Docker | Free, and tests run against real Postgres |
+| Database queries | `postgres` driver with plain SQL | Lets us set the role and shop per transaction. No ORM. |
+| Login | Supabase Auth, email and password, by invitation | |
+| Scheduled jobs | Vercel Cron, once a minute, calling `/api/jobs/tick` | See below |
+| Email | Resend | Free tier covers the pilot |
+| Rate limits | A Postgres table | Avoids adding Redis |
+| AI model | Start on Claude Opus 5.6, set by environment variable | See section 8 |
+
+**Scheduled jobs.** One route handles expired offers, reminders, message retries and data clean-up. Vercel Pro includes per-minute cron jobs, with only normal function usage charged. Vercel now calls Cron Jobs a legacy feature that will move to its Schedules product, which is in beta. Because our work sits behind one web address, switching to Schedules or Supabase Cron is a small change.
+
+## 7. Phases
+
+| Phase | Added or moved from the brief |
+|---|---|
+| 1. Setup, schema, security, login, seed data | Shop-separation tests from the start |
+| 2. Shop settings and availability | Both clock changes tested |
+| 3. Booking logic, form, barber day view | Consent box, walk-ins and form rate limits. Confirmation is on screen only until phase 5 |
+| 4. AI receptionist, codes, handover | Chat rate limits and AI spending cap moved here, plus an email to the owner on handover |
+| 5. Emails, waitlist, filler | Manage-booking links |
+| 6. Win-back and dashboard | Client data export and deletion |
+| 7. Real email, WhatsApp, review, launch | Email launches first; WhatsApp can follow |
+
+**Testing.** Rules, races and security run on every change without calling the AI. The 25+ live AI conversations run on demand, because they cost money and vary slightly each time. Each is judged on what ended up in the database, not on the AI's wording.
+
+## 8. Expected monthly running costs
+
+Development costs nothing apart from AI usage. Prices are in US dollars, before any VAT, checked on 24 December 2026.
+
+### Fixed, once live
+
+| Service | Cost | Notes |
+|---|---|---|
+| Vercel Pro | $20 | Needed for commercial use. Includes one developer and $20 of usage |
+| Supabase Pro | $25 | Includes daily backups kept for 7 days. Free projects pause after a week without use |
+| Resend | $0, then $20 | Free: 3,000 emails a month and **100 a day** |
+| **Total** | **$45 to $65** | Shared across all shops |
+
+The 100-a-day limit is the one to watch. A 3-barber shop with 30 bookings a day sends about 60 confirmations and reminders before any codes, changes or offers. One shop should fit on most days. A second shop will need the $20 plan.
+
+### AI, per shop
+
+My estimate assumes 300 conversations a month. Each has about 12 AI calls, 66,000 cached input tokens, 9,500 new input tokens and 2,500 output tokens. Real use could be half or double this, so phase 4 will measure it.
+
+| Model | Per conversation | 300 a month |
+|---|---|---|
+| Claude Opus 5.6 | about $0.11 | about $33 |
+| Claude Sonnet 5.6 | about $0.06 | about $17 |
+| Claude Haiku 5.5 | under $0.01 | about $1 |
+
+Plan: build on Opus 5.6, then run the same conversation tests on the two cheaper models in phase 4. You then choose using pass rates and measured cost. A full live test run on Opus should cost about $3.
+
+### WhatsApp, per shop, from phase 7
+
+| Message | Reported UK price |
+|---|---|
+| First 1,000 replies a month | Free |
+| Further replies, confirmations and reminders | £0.0159 each |
+| Win-back (marketing) | £0.0458 each |
+
+Example: 1,600 replies, 400 confirmations or reminders and 20 win-backs cost about £17. The free allowance comes from Meta's own page. The prices come from third-party guides quoting Meta's rate card, so I will confirm them with Meta before phase 7.
+
+## 9. Main risks
+
+| Risk | What we do | What remains |
+|---|---|---|
+| Two people get the same slot | Database constraint plus tests that race real requests | Very low |
+| One shop sees another's data | Row level security, no bypass role, shop-linked foreign keys, tests | Low |
+| AI is tricked or makes things up | It has no direct database access; the server checks every action | It may still word something badly |
+| Fake bookings | Rate limits, email cap, staff can cancel | A determined person could still cause nuisance |
+| Emails read too late for short offers | Short expiry, 3 people at most, then public sale | Late gaps will often stay empty until WhatsApp |
+| Few clients tick the marketing box | Clear wording at booking | Win-back results may start small |
+| Handover missed by a busy shop | Email to the owner; client can still use the form | Depends on the owner replying |
+| Meta delays or changes its rules | Email launches alone | WhatsApp date is outside our control |
+| Personal data | Minimal fields, export, deletion, 6-month chat limit | You need a privacy notice and data agreements before launch |
+
+## 10. What I need from you
+
+- **Now:** approval of this plan.
+- **Phase 4:** an Anthropic API key with a small amount of credit.
+- **Phase 7:** Vercel, Supabase and Resend accounts, a domain name and, for WhatsApp, a Meta business account and phone number.
+
+I will ask before adding any paid service or major dependency not listed here.
+
+## Sources
+
+- [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing)
+- [Vercel pricing](https://vercel.com/pricing), [terms](https://vercel.com/legal/terms), [cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing), [Schedules limits](https://vercel.com/docs/schedules/limits)
+- [Supabase pricing](https://supabase.com/pricing), [project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
+- [Resend pricing](https://resend.com/pricing)
+- [Meta WhatsApp pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing.md), [UK prices as reported by allset.chat](https://www.allset.chat/guides/whatsapp-business-pricing-uk)
