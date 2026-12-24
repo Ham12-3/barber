@@ -22,6 +22,11 @@ export async function signIn(page: Page, email: string, secret = password) {
 
 export async function expectAccessible(page: Page) {
   const check = () => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  // A button fades back in after saving. Judge the colours it settles on.
+  await page.evaluate(async () => {
+    const fades = document.getAnimations().filter((item) => Number.isFinite(item.effect?.getComputedTiming().endTime));
+    await Promise.allSettled(fades.map((item) => item.finished));
+  });
   let { violations } = await check();
   if (violations.some((item) => item.id === "document-title")) {
     // Next.js swaps the title a moment after the page. One that never comes still fails.
