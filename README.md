@@ -2,7 +2,7 @@
 
 An AI front desk for UK barber shops. See the [plan](docs/PLAN.md) for the design and [CLAUDE.md](CLAUDE.md) for the rules and commands.
 
-**Working so far (phase 1):** the database, shop separation, staff login and sample data. There is no booking, client page or AI yet.
+**Working so far (phases 1 and 2):** staff login and invitations, shop settings, services, barbers, working hours, time off and free times. There is no booking, client page or AI yet.
 
 ## Run it on your computer
 
@@ -24,10 +24,12 @@ Then open <http://localhost:3000>.
 
 | Email | Sees |
 |---|---|
-| `owner@example.com` | Every barber's bookings today |
+| `owner@example.com` | Every barber's bookings today, free times and settings |
 | `marcus@example.com`, `yusuf@example.com`, `dani@example.com` | Only their own bookings today |
 
-They share one password: `SEED_STAFF_PASSWORD` in `.env.local`.
+They share one password: `SEED_STAFF_PASSWORD` in `.env.local`. Resetting the database replaces these logins, so sign in again afterwards.
+
+Invitations and password resets are not really sent. Read them at <http://127.0.0.1:54324>.
 
 ## Checks
 

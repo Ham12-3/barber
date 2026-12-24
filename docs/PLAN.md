@@ -1,6 +1,6 @@
 # ChairFull: version 1 plan
 
-Status: **approved**. Written 24 December 2026. Phase 1 is built; phase 2 is next.
+Status: **approved**. Written 24 December 2026. Phases 1 and 2 are built; phase 3 is next.
 
 ## 1. Decisions already made
 
@@ -42,7 +42,7 @@ Every table has `id`, `shop_id` and `created_at` unless noted. Foreign keys incl
 
 | Table | Main columns | Notes |
 |---|---|---|
-| `shops` | slug, name, address, timezone, cancel_cutoff_minutes, offer_minutes, overdue_multiplier, ai_cap_pence, chat_retention_days | No `shop_id`; this is the shop |
+| `shops` | slug, name, address, timezone, cancel_cutoff_minutes, offer_minutes, overdue_multiplier, ai_cap_pence, chat_retention_days, booking_notice_minutes, booking_window_days | No `shop_id`; this is the shop |
 | `shop_members` | user_id, role (owner or barber), barber_id | An owner can also be a barber |
 | `barbers` | display_name, active, sort_order | Row is locked while a booking is made |
 | `services` | name, description, duration_minutes, price_pence, active | |
@@ -111,6 +111,19 @@ This also stops a booking landing on a held slot or on time off. Opening hours a
 5. If the slot has gone, the tool returns the next 3 free times.
 
 Moving and cancelling work the same way, and also need a verified client.
+
+**Free times** (built in phase 2)
+- Appointments start every 15 minutes from opening. The whole service must fit before closing and outside breaks, bookings, held offers and time off.
+- By default clients can book from 1 hour ahead to 60 days ahead. The owner can change both.
+- "Any barber" gives each time to whoever has the fewest bookings that day.
+- Changing hours, prices or a barber never changes bookings already made. The owner is told how many fall outside new hours. Time off over a booking is refused, and the owner sees who is booked.
+
+**Staff logins** (built in phase 2)
+- The owner invites a barber by email. Supabase Auth sends invitations and password resets, not our messaging adapter, because it holds the one-time token.
+- This needs Supabase's secret key on the server. It is used in one file, and its role has no access to the `app` schema, so it cannot read shop data.
+- Links last an hour and work once. Opening one changes nothing until a password is saved.
+- Owners cannot write to `shop_members`. Three database functions check ownership, so no owner can create another owner or take a login from another shop.
+- For phase 7: send login emails through Resend, and forward each visitor's IP address to Supabase Auth. Without that, all sign-ins share one rate limit.
 
 **One-time codes**
 - The reply is always "If that email matches a booking, we've sent a code". Sending happens in the background, so response time gives nothing away.
@@ -235,7 +248,7 @@ Example: 1,600 replies, 400 confirmations or reminders and 20 win-backs cost abo
 
 ## 10. What I need from you
 
-- **Now:** the go-ahead for phase 2.
+- **Now:** the go-ahead for phase 3.
 - **Phase 4:** an Anthropic API key with a small amount of credit.
 - **Phase 7:** Vercel, Supabase and Resend accounts, a domain name and, for WhatsApp, a Meta business account and phone number.
 

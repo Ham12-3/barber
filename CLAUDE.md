@@ -4,7 +4,7 @@ An AI front desk for UK barber shops. Its one job is to keep the chairs full. Cl
 
 The design, schema, defaults and costs are in [docs/PLAN.md](docs/PLAN.md). Read the relevant section before starting a phase. If the code needs to differ from the plan, say so and update the plan in the same commit.
 
-**Current state:** phase 1 (setup, schema, row level security, login, seed data) is finished. Phase 2 is next. Update this line when a phase is finished.
+**Current state:** phases 1 (setup, schema, row level security, login, seed data) and 2 (shop settings, barbers, hours, staff logins, availability) are finished. Phase 3 is next. Update this line when a phase is finished.
 
 ## Commands
 
@@ -89,7 +89,8 @@ SMS, Twilio, voice calls, deposits and payments, haircut previews, social media 
 **Structure**
 - `src/core` holds plain logic with no database, network or clock access. Pass the current time in.
 - `src/services` holds every business action. Pages, API routes, AI tools and jobs call services and contain no booking rules themselves.
-- The diary is reached only through `CalendarPort`, and messages are sent only through the messaging adapter.
+- The diary is reached only through `CalendarPort`, and messages are sent only through the messaging adapter. The one exception is staff login emails, which Supabase Auth sends because it holds the one-time token.
+- Free times come only from `findAvailability` in `src/services/availability.ts`. Forms, AI tools and staff screens all call it.
 
 **TypeScript and validation**
 - Strict mode. No `any` and no `@ts-ignore`.
@@ -99,7 +100,7 @@ SMS, Twilio, voice calls, deposits and payments, haircut previews, social media 
 **Database**
 - Change the schema only through a new file in `supabase/migrations`. Never edit a migration that has been merged.
 - Tables live in the private `app` schema. Every shop-owned table has `shop_id`, row level security, and foreign keys that include `shop_id`.
-- Run queries only through the helpers in `src/db`, which set the role and shop for each transaction. Never use the Supabase service key for normal app work.
+- Run queries only through the helpers in `src/db`, which set the role and shop for each transaction. Never use the Supabase service key for normal app work. Its only use is `src/auth/admin.ts`, to add and remove staff logins.
 - Use parameterised SQL only.
 - Save outgoing messages in the same transaction as the change that caused them.
 
