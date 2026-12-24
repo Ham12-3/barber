@@ -2,7 +2,7 @@
 
 Do these in order. Email comes first and is enough to launch. WhatsApp can follow whenever Meta is ready.
 
-Nothing here has been run against a real hosted account yet, so allow time for surprises.
+Nothing here has been run against a real hosted account yet, so allow time for surprises. What has been rehearsed on a developer's computer: a clean copy builds and starts with hosted settings, reads the database over an encrypted link, and refuses a database with the wrong certificate. Supabase's London servers do present the certificates that check expects.
 
 **What it costs each month:** Vercel Pro $20, Supabase Pro $25, Resend $0 and then $20 after 100 emails in a day, plus Claude and WhatsApp use. Vercel's free plan is not enough: it isn't for commercial use, and it can't run the job that sends reminders and offers every minute.
 
@@ -17,7 +17,7 @@ Keep every key out of git and out of chats. The setup commands read theirs from 
 
 ## 2. Supabase
 
-1. Create a project in **London (`eu-west-2`)** on the Pro plan. Free projects pause after a quiet week and have no backups.
+1. Create a project in **London (`eu-west-2`)** on the Pro plan. Free projects pause after a quiet week and have no backups. Give ChairFull its own Supabase organisation: the plan covers a whole organisation, and every other running project in it adds about $10 a month.
 2. From the project folder, link it and create the tables. The first command asks for the database password.
 
    ```bash
@@ -46,7 +46,7 @@ Keep every key out of git and out of chats. The setup commands read theirs from 
 
 ## 3. Vercel
 
-1. Create a project from the repository on the Pro plan. `vercel.json` already picks London and the every-minute job.
+1. Push the code to GitHub first, and decide whether the repository should be private. Then create a project from it on the Pro plan. `vercel.json` already picks London and the every-minute job.
 2. Add these settings for **Production only**, marked sensitive. Preview copies must not reach the real database.
 
    | Setting | Value |
