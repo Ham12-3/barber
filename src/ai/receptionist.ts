@@ -8,10 +8,11 @@ import { cancelBooking, createBooking, findMyBookings, rescheduleBooking } from 
 import { handoverToHuman, requestVerification } from "./tools/people";
 import { checkAvailability, getShopInfo, listServices } from "./tools/shop";
 import type { ToolContext } from "./tools/tool";
+import { joinWaitlist } from "./tools/waitlist";
 
 const TOOLS = [
   getShopInfo, listServices, checkAvailability, createBooking, requestVerification,
-  findMyBookings, rescheduleBooking, cancelBooking, handoverToHuman,
+  findMyBookings, rescheduleBooking, cancelBooking, joinWaitlist, handoverToHuman,
 ];
 export const definitions = TOOLS.map((tool) => tool.definition);
 

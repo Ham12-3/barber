@@ -30,15 +30,15 @@ describe("AI costs", () => {
 });
 
 describe("what the AI is given", () => {
-  it("has the tools in the brief, apart from the waitlist, which comes in phase 5", () => {
+  it("has the tools in the brief", () => {
     expect(definitions.map((tool) => tool.name).sort()).toEqual([
       "cancel_booking", "check_availability", "create_booking", "find_my_bookings", "get_shop_info",
-      "handover_to_human", "list_services", "request_verification", "reschedule_booking",
+      "handover_to_human", "join_waitlist", "list_services", "request_verification", "reschedule_booking",
     ]);
   });
 
   it("only uses schema features that strict tools accept", () => {
-    const allowed = new Set(["type", "properties", "required", "additionalProperties", "description", "anyOf", "enum", "maxLength"]);
+    const allowed = new Set(["type", "properties", "required", "additionalProperties", "description", "anyOf", "enum", "maxLength", "items"]);
     const visit = (schema: Record<string, unknown>) => {
       for (const key of Object.keys(schema)) expect(allowed).toContain(key);
       const properties = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
@@ -46,7 +46,8 @@ describe("what the AI is given", () => {
         expect(schema.additionalProperties).toBe(false);
         expect([...(schema.required as string[] ?? [])].sort()).toEqual(Object.keys(properties).sort());
       }
-      for (const inner of [...Object.values(properties), ...(schema.anyOf as Record<string, unknown>[] ?? [])]) visit(inner);
+      for (const inner of [...Object.values(properties), ...(schema.anyOf as Record<string, unknown>[] ?? []),
+        ...(schema.items ? [schema.items as Record<string, unknown>] : [])]) visit(inner);
     };
     for (const tool of definitions) {
       expect(tool.strict).toBe(true);

@@ -119,6 +119,8 @@ export async function booked(shop: LiveShop) {
     service: row.service as string, barber: row.barber as string, name: row.name_on_booking as string,
   };
 }
+export const waiting = (shop: LiveShop) => admin`
+  select weekdays, from_date::text, to_date::text from app.waitlist_entries where shop_id = ${shop.id} and status = 'waiting'`;
 export const nothingBooked = async (shop: LiveShop) => (await bookings(shop)).length === 0;
 
 /** Someone else's booking, to fill a time or to try to get at. */

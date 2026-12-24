@@ -9,6 +9,7 @@ import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { londonDate } from "@/core/time";
 import { getDaysBarbers, getDaysBookings } from "@/services/diary";
+import { listWaitlist } from "@/services/waitlist";
 
 export const metadata: Metadata = { title: "Diary" };
 
@@ -18,7 +19,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const owner = await requireOwner();
   const today = londonDate(new Date());
   const date = asked.parse(await searchParams).date ?? today;
-  const [barbers, bookings] = await Promise.all([getDaysBarbers(owner, date), getDaysBookings(owner, date)]);
+  const [barbers, bookings, { length: waiting }] = await Promise.all([
+    getDaysBarbers(owner, date), getDaysBookings(owner, date), listWaitlist(owner, new Date()),
+  ]);
 
   return (
     <main className="py-6">
@@ -31,6 +34,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <Button asChild size="lg" variant="outline"><Link href={`/bookings/new?date=${date}&from=${date}`}>Add booking</Link></Button>
         </div>
       )}
+      <p className="mt-4">
+        <Link href="/waitlist" className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">
+          Waitlist{waiting > 0 && ` (${waiting})`}
+        </Link>
+      </p>
       {barbers.map((barber) => (
         <section key={barber.id} aria-labelledby={`barber-${barber.id}`} className="mt-8">
           <h2 id={`barber-${barber.id}`} className="mb-3 text-xl font-semibold">{barber.display_name}</h2>

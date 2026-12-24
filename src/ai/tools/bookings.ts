@@ -44,7 +44,7 @@ async function confirmed(context: ToolContext, action: Action, proposalId: strin
   return {
     status: { book: "Done. It is booked.", move: "Done. It is moved.", cancel: "Done. It is cancelled." }[action],
     details: show(result.proposal.details.appointment),
-    note: "The client can see these details under your message. No email is sent yet, so don't say one is coming.",
+    note: "The client can see these details under your message, and an email with them is on its way.",
   };
 }
 

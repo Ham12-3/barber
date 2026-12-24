@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { booked, fill, ME, nothingBooked, startChat, withLiveShop } from "./live";
+import { booked, fill, ME, nothingBooked, startChat, waiting, withLiveShop } from "./live";
 
 vi.mock("@/messaging", async () => (await import("../integration/chat-helpers")).fakeMessaging);
 const live = withLiveShop("booking");
@@ -104,6 +104,24 @@ it("offers another day when one is full", async () => {
   expect(await nothingBookedByAi()).toBe(true);
   await chat.agree(`Next free day then, any time. ${ME}`);
   expect((await booked(live.shop)).day).toBeGreaterThan(4);
+});
+
+it("adds the client to the waitlist when they ask", async () => {
+  await fill(live.shop, 4, "09:00", "19:00");
+  const chat = startChat(live.shop);
+  await chat.say(
+    `It has to be tomorrow for a haircut. Any barber, any time. ${ME}`,
+    "Yes, put me on the waitlist for tomorrow only please",
+  );
+  if ((await waiting(live.shop)).length === 0) await chat.say("Yes, that's all right");
+  expect(await waiting(live.shop)).toMatchObject([{ from_date: "2031-03-04", to_date: "2031-03-04" }]);
+  expect(await nothingBookedByAi()).toBe(true);
+});
+
+it("does not add anyone to the waitlist unasked", async () => {
+  await fill(live.shop, 4, "09:00", "19:00");
+  await startChat(live.shop).say(`Haircut tomorrow please. ${ME}`);
+  expect(await waiting(live.shop)).toHaveLength(0);
 });
 
 it("offers another time when one is taken", async () => {

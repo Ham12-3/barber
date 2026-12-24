@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { ActionForm, CheckField, Field } from "@/components/action-form";
+import { BarberChoice } from "@/components/barber-choice";
 import { Details } from "@/components/details";
 import { Notice } from "@/components/notice";
 import { PageHeading, RowLink } from "@/components/page-heading";
 import { OtherDates, SlotPicker } from "@/components/slot-picker";
 import type { Slot } from "@/core/availability";
+import { marketingWording } from "@/core/consent";
 import { formatPence } from "@/core/money";
 import { datePages, DAYS_SHOWN, slotHref, slotQuery, type SlotQuery } from "@/core/slot-query";
 import { formatDate, formatDuration, formatTime, londonDate } from "@/core/time";
@@ -13,7 +15,6 @@ import { findAvailability } from "@/services/availability";
 import { listPublicServices, type PublicService, type PublicShop } from "@/services/public-shop";
 import { requireShop } from "../shop";
 import { submitBooking } from "./actions";
-import { marketingWording } from "./forms";
 
 export default async function BookPage({ params, searchParams }: PageProps<"/s/[shopSlug]/book">) {
   const shop = await requireShop((await params).shopSlug);
@@ -70,27 +71,26 @@ async function ChooseTime({ base, shop, service, query, now, gone }: {
     <main className="py-6">
       <PageHeading title={service.name} back={{ href: base, label: "All services" }}>Pick a barber, a day and a time.</PageHeading>
       {gone && <Notice strong>Sorry, that time has gone. Please choose another.</Notice>}
-      <nav aria-label="Choose a barber" className="mb-6">
-        <ul className="flex flex-wrap gap-2">
-          {people.map((person) => (
-            <li key={person.name}>
-              <Link
-                href={slotHref(base, { ...chosen, barber: person.id, from: query.from, date: query.date })} scroll={false}
-                aria-current={person.id === barber?.id ? "true" : undefined}
-                className="flex min-h-11 items-center rounded-full border border-input bg-card px-4 font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:border-primary aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground"
-              >
-                {person.name}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <BarberChoice
+        people={people} current={barber?.id}
+        href={(id) => slotHref(base, { ...chosen, barber: id, from: query.from, date: query.date })}
+      />
       <SlotPicker
         days={days} date={query.date} showBarber={!barber} showPrice={service.least_pence !== service.most_pence}
         dayHref={(date) => slotHref(base, { ...chosen, from: dates.from, date })}
         slotHref={(slot) => slotHref(base, { ...chosen, at: slot.starts_at.toISOString(), with: slot.barber_id })}
       />
       <OtherDates earlier={dates.earlier} later={days.length === DAYS_SHOWN ? dates.later : undefined} />
+      <p className="mt-6 rounded-lg border border-dashed p-5">
+        Nothing suits?{" "}
+        <Link
+          href={slotHref(`/s/${shop.slug}/waitlist`, { ...chosen, date: query.date })}
+          className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+        >
+          Join the waitlist
+        </Link>{" "}
+        and we&apos;ll email you if someone cancels.
+      </p>
     </main>
   );
 }
