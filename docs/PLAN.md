@@ -1,6 +1,6 @@
 # ChairFull: version 1 plan
 
-Status: **waiting for approval**. Written 24 December 2026. No application code exists yet.
+Status: **approved**. Written 24 December 2026. Phase 1 is built; phase 2 is next.
 
 ## 1. Decisions already made
 
@@ -32,7 +32,7 @@ Supabase's service key bypasses row level security, so the app will not use it f
 
 - None of these roles can bypass row level security.
 - Tables live in a private `app` schema that Supabase's public data API does not expose.
-- Barbers read their day through a function that returns no client contact details.
+- Barbers read their own bookings directly, limited by row level security. Bookings hold only a name, and barbers cannot open the client, conversation or message tables. (Changed in phase 1: the plan first used a special function, which was not needed.)
 
 ## 3. Database schema
 
@@ -87,7 +87,7 @@ This also stops a booking landing on a held slot or on time off. Opening hours a
 |---|---|---|
 | `waitlist_entries` | client_id, service_id, barber_id, weekdays, earliest_time, latest_time, from_date, to_date, status | Barber is optional |
 | `slot_offers` | waitlist_entry_id, barber_id, starts_at, ends_at, token_hash, expires_at, round, status, freed_by_booking_id | One open offer per slot and per person |
-| `winback_messages` | client_id, draft, final_text, status, approved_by, sent_at, link_token_hash | The 30-day limit is enforced when sending |
+| `winback_messages` | client_id, draft, final_text, status, approved_by, sent_at, link_token_hash | The 30-day limit is a database constraint as well as a check when sending |
 | `consent_records` | client_id, purpose, granted, wording, source | Add-only history |
 | `marketing_suppressions` | email_hash | Keeps an opt-out after a client is deleted |
 
@@ -98,7 +98,7 @@ This also stops a booking landing on a held slot or on time off. Opening hours a
 | `outbound_messages` | channel, kind, to_address, body, send_after, status, attempts, dedupe_key | The dedupe key stops repeat sends |
 | `webhook_events` | provider, event_id, received_at, processed_at | Unique, so repeats do nothing |
 | `usage_records` | kind, model, units, cost_micros, currency, conversation_id | Millionths of a currency unit; rounded only on screen |
-| `rate_limits` | key_hash, window_start, count | |
+| `rate_limits` | key_hash, window_start, count | Counted separately for each shop |
 | `audit_log` | actor_type, actor_id, action, target, details | No message text or codes |
 
 ## 4. How the risky parts work
@@ -235,7 +235,7 @@ Example: 1,600 replies, 400 confirmations or reminders and 20 win-backs cost abo
 
 ## 10. What I need from you
 
-- **Now:** approval of this plan.
+- **Now:** the go-ahead for phase 2.
 - **Phase 4:** an Anthropic API key with a small amount of credit.
 - **Phase 7:** Vercel, Supabase and Resend accounts, a domain name and, for WhatsApp, a Meta business account and phone number.
 

@@ -1,1 +1,40 @@
-# barber
+# ChairFull
+
+An AI front desk for UK barber shops. See the [plan](docs/PLAN.md) for the design and [CLAUDE.md](CLAUDE.md) for the rules and commands.
+
+**Working so far (phase 1):** the database, shop separation, staff login and sample data. There is no booking, client page or AI yet.
+
+## Run it on your computer
+
+You need Node 24 or later, pnpm, and Docker running.
+
+```bash
+pnpm install
+cp .env.example .env.local
+pnpm db:start
+pnpm db:reset
+pnpm dev
+```
+
+Then open <http://localhost:3000>.
+
+`pnpm db:reset` erases the local database and fills it with a made-up shop. Run it again on a later day to get bookings for that day.
+
+### Sample logins
+
+| Email | Sees |
+|---|---|
+| `owner@example.com` | Every barber's bookings today |
+| `marcus@example.com`, `yusuf@example.com`, `dani@example.com` | Only their own bookings today |
+
+They share one password: `SEED_STAFF_PASSWORD` in `.env.local`.
+
+## Checks
+
+```bash
+pnpm check
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+`pnpm check` runs type checks, linting, unit tests and database tests. The second command downloads the test browser and is only needed once.

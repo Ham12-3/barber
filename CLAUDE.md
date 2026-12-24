@@ -4,25 +4,25 @@ An AI front desk for UK barber shops. Its one job is to keep the chairs full. Cl
 
 The design, schema, defaults and costs are in [docs/PLAN.md](docs/PLAN.md). Read the relevant section before starting a phase. If the code needs to differ from the plan, say so and update the plan in the same commit.
 
-**Current state:** no application code yet. Phase 1 is next. Update this line when a phase is finished.
+**Current state:** phase 1 (setup, schema, row level security, login, seed data) is finished. Phase 2 is next. Update this line when a phase is finished.
 
 ## Commands
 
-Planned names. Phase 1 creates them; until then none of them work. Keep this table matching `package.json`.
+Keep this table matching `package.json`. First-time setup is in [README.md](README.md).
 
 | Command | What it does |
 |---|---|
 | `pnpm install` | Install dependencies |
 | `pnpm db:start` / `pnpm db:stop` | Start or stop local Supabase (needs Docker running) |
-| `pnpm db:reset` | Rebuild the **local** database from migrations and seed data |
+| `pnpm db:reset` | Rebuild the **local** database from migrations and seed data. Erases local data |
 | `pnpm db:types` | Regenerate database types after a migration |
 | `pnpm dev` | Run the app locally |
 | `pnpm typecheck` | TypeScript check |
 | `pnpm lint` | Linting |
 | `pnpm test` | Unit tests |
 | `pnpm test:integration` | Tests against the local database, including races and shop separation |
-| `pnpm test:e2e` | Playwright browser tests |
-| `pnpm test:conversations` | Live AI conversations. Costs money, so ask before running |
+| `pnpm test:e2e` | Playwright browser tests. Needs the seed data |
+| `pnpm test:conversations` | Added in phase 4. Live AI conversations. Costs money, so ask before running |
 | `pnpm check` | Type check, lint, unit and integration tests |
 
 ## Rules that must not be broken
