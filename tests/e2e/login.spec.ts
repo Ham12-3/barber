@@ -1,20 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { expectAccessible, password, signIn as signInAs } from "./helpers";
 
 // Uses the sample shop from "pnpm db:reset".
-const password = process.env.SEED_STAFF_PASSWORD ?? "";
-
-async function signIn(page: Page, who: string, secret = password) {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(`${who}@example.com`);
-  await page.getByLabel("Password").fill(secret);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
-
-async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-  expect(violations.map((item) => `${item.id}: ${item.nodes.map((node) => node.target).join(", ")}`)).toEqual([]);
-}
+const signIn = (page: Page, who: string, secret = password) => signInAs(page, `${who}@example.com`, secret);
 
 test("an owner sees every barber", async ({ page }) => {
   await signIn(page, "owner");
