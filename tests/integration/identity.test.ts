@@ -70,7 +70,8 @@ describe("one-time codes", () => {
     outbox.broken = true;
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await ask()).result).toEqual({ ok: true });
-    expect(JSON.stringify(quiet.mock.calls)).not.toMatch(/client@example\.com|\d{6}"/);
+    // The log holds an id and nothing about the person or the code.
+    expect(quiet.mock.calls).toEqual([["A code was not sent", { conversation: conversationId, error: "Error" }]]);
     quiet.mockRestore();
   });
 

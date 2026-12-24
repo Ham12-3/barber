@@ -105,6 +105,7 @@ describe("booking in chat", () => {
     const stored = JSON.stringify(await admin`select * from app.messages where shop_id = ${shop.id}`);
     expect(stored).not.toContain(card.link);
     const seen = await readConversation({ user_id: shop.owner, shop_id: shop.id }, String(conversation?.id));
+    expect(seen).toMatchObject({ name: "Alex Test", bookings: [{ id: row?.id }] });
     expect(seen?.messages).toHaveLength(4);
     expect(JSON.stringify(seen)).not.toContain("/b/");
   });

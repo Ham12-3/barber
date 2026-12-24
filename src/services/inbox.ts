@@ -14,8 +14,8 @@ export type InboxRow = {
   last_message_at: Date;
   /** Known only once the client has proved who they are, or has booked. */
   name: string | null;
+  /** What the client wrote last. */
   last_text: string;
-  last_author: ChatMessage["author"] | null;
 };
 
 const MOST_ROWS = 50;
@@ -25,15 +25,14 @@ export async function listConversations(staff: StaffScope): Promise<InboxRow[]> 
   return asStaff(staff.user_id, (tx) => tx<InboxRow[]>`
     select c.id, c.ai_paused as waiting, c.handover_reason as reason, c.last_message_at,
            coalesce(client.name, booked.name) as name,
-           coalesce(last.content, '') as last_text, last.author as last_author
+           coalesce(last.content, '') as last_text
     from app.conversations c
     left join app.clients client on client.id = c.client_id
     left join lateral (
       select b.name_on_booking as name from app.bookings b
       where b.conversation_id = c.id order by b.created_at desc limit 1) booked on true
     left join lateral (
-      select content, author from app.messages m
-      where m.conversation_id = c.id and m.author <> 'system' and m.content <> ''
+      select content from app.messages m where m.conversation_id = c.id and m.author = 'client'
       order by position desc limit 1) last on true
     where c.shop_id = ${staff.shop_id}
     order by c.ai_paused desc, c.last_message_at desc
@@ -54,7 +53,10 @@ export type InboxChat = Pick<InboxRow, "id" | "waiting" | "reason" | "name"> & {
 export async function readConversation(staff: StaffScope, id: string): Promise<InboxChat | null> {
   return asStaff(staff.user_id, async (tx) => {
     const [chat] = await tx<Omit<InboxChat, "messages" | "bookings">[]>`
-      select c.id, c.ai_paused as waiting, c.handover_reason as reason, client.name
+      select c.id, c.ai_paused as waiting, c.handover_reason as reason,
+             coalesce(client.name, (
+               select b.name_on_booking from app.bookings b
+               where b.conversation_id = c.id order by b.created_at desc limit 1)) as name
       from app.conversations c left join app.clients client on client.id = c.client_id
       where c.id = ${id} and c.shop_id = ${staff.shop_id}`;
     if (!chat) return null;

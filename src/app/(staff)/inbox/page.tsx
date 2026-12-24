@@ -35,7 +35,7 @@ function Chats({ chats }: { chats: InboxRow[] }) {
       {chats.map((chat) => (
         <RowLink
           key={chat.id} href={`/inbox/${chat.id}`} title={chat.name ?? "New visitor"}
-          detail={[chat.reason && HANDOVER_REASONS[chat.reason], preview(chat)].filter(Boolean).join(". ")}
+          detail={[chat.reason && `${HANDOVER_REASONS[chat.reason]}.`, `“${shorten(chat.last_text)}”`].filter(Boolean).join(" ")}
           aside={when(chat.last_message_at)}
         />
       ))}
@@ -43,7 +43,4 @@ function Chats({ chats }: { chats: InboxRow[] }) {
   );
 }
 
-const preview = ({ last_author, last_text }: InboxRow) => {
-  const text = last_text.length > 80 ? `${last_text.slice(0, 80)}…` : last_text;
-  return last_author === "staff" ? `You: ${text}` : last_author === "ai" ? `Assistant: ${text}` : text;
-};
+const shorten = (text: string) => (text.length > 80 ? `${text.slice(0, 80)}…` : text);
