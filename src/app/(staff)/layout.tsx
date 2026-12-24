@@ -1,5 +1,6 @@
 import { signOut } from "@/auth/actions";
 import { requireStaff } from "@/auth/session";
+import { OwnerNav } from "@/components/owner-nav";
 import { Button } from "@/components/ui/button";
 
 export default async function StaffLayout({ children }: LayoutProps<"/">) {
@@ -17,6 +18,7 @@ export default async function StaffLayout({ children }: LayoutProps<"/">) {
           <Button type="submit" variant="outline">Sign out</Button>
         </form>
       </header>
+      {staff.role === "owner" && <OwnerNav />}
       {children}
     </div>
   );
