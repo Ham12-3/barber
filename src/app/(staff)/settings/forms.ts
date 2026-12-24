@@ -30,6 +30,11 @@ export const shopForm = z.object({
   booking_window_days: whole(1, 365, "days"),
 });
 
+export const rulesForm = z.object({
+  cancel_cutoff_minutes: whole(0, 10_080, "minutes"),
+  overdue_multiplier: z.coerce.number().min(1).max(5),
+});
+
 export const serviceForm = z.object({
   name: text("a name", 80),
   description: optionalText(300),

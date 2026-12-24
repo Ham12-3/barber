@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { z } from "zod";
 import { requireOwner } from "@/auth/session";
 import { BookingList } from "@/components/booking-list";
@@ -9,7 +10,9 @@ import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { londonDate } from "@/core/time";
 import { getDaysBarbers, getDaysBookings } from "@/services/diary";
+import { countWaiting } from "@/services/inbox";
 import { listWaitlist } from "@/services/waitlist";
+import { listOverdue } from "@/services/winback";
 
 export const metadata: Metadata = { title: "Diary" };
 
@@ -19,8 +22,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const owner = await requireOwner();
   const today = londonDate(new Date());
   const date = asked.parse(await searchParams).date ?? today;
-  const [barbers, bookings, { length: waiting }] = await Promise.all([
-    getDaysBarbers(owner, date), getDaysBookings(owner, date), listWaitlist(owner, new Date()),
+  const [barbers, bookings, chats, { length: waiting }, { length: overdue }] = await Promise.all([
+    getDaysBarbers(owner, date), getDaysBookings(owner, date), countWaiting(owner),
+    listWaitlist(owner, new Date()), listOverdue(owner, new Date()),
   ]);
 
   return (
@@ -34,11 +38,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <Button asChild size="lg" variant="outline"><Link href={`/bookings/new?date=${date}&from=${date}`}>Add booking</Link></Button>
         </div>
       )}
-      <p className="mt-4">
-        <Link href="/waitlist" className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4">
-          Waitlist{waiting > 0 && ` (${waiting})`}
-        </Link>
-      </p>
+      <ul className="mt-4 flex flex-wrap gap-x-5">
+        {chats > 0 && <More href="/inbox" strong>{chats === 1 ? "1 chat needs you" : `${chats} chats need you`}</More>}
+        <More href="/clients">Overdue clients ({overdue})</More>
+        <More href="/waitlist">Waitlist ({waiting})</More>
+        <More href="/availability">Free times</More>
+      </ul>
       {barbers.map((barber) => (
         <section key={barber.id} aria-labelledby={`barber-${barber.id}`} className="mt-8">
           <h2 id={`barber-${barber.id}`} className="mb-3 text-xl font-semibold">{barber.display_name}</h2>
@@ -48,3 +53,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     </main>
   );
 }
+
+const More = ({ href, strong, children }: { href: string; strong?: boolean; children: ReactNode }) => (
+  <li>
+    <Link href={href} className={`inline-flex min-h-11 items-center text-primary underline underline-offset-4 ${strong ? "font-bold" : "font-medium"}`}>
+      {children}
+    </Link>
+  </li>
+);

@@ -10,7 +10,7 @@ import { addBarber, saveBarberServices, updateBarber } from "@/services/barbers"
 import { saveHours } from "@/services/hours";
 import { inviteBarber, removeBarberLogin } from "@/services/logins";
 import { saveService } from "@/services/menu";
-import { updateShopSettings } from "@/services/shop";
+import { updateClientRules, updateShopSettings } from "@/services/shop";
 import { addClosure, addTimeOff, removeClosure, removeTimeOff } from "@/services/time-off";
 import * as forms from "./forms";
 
@@ -23,6 +23,15 @@ export async function saveShop(_: FormState, form: FormData): Promise<FormState>
   const input = forms.shopForm.safeParse(Object.fromEntries(form));
   if (!input.success) return invalid(input.error);
   await updateShopSettings(owner, input.data);
+  refresh();
+  return saved();
+}
+
+export async function saveRules(_: FormState, form: FormData): Promise<FormState> {
+  const owner = await requireOwner();
+  const input = forms.rulesForm.safeParse(Object.fromEntries(form));
+  if (!input.success) return invalid(input.error);
+  await updateClientRules(owner, input.data);
   refresh();
   return saved();
 }

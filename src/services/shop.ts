@@ -38,3 +38,29 @@ export async function updateShopSettings(staff: StaffScope, input: Omit<ShopSett
     await auditStaff(tx, { shopId: staff.shop_id, userId: staff.user_id, action: "shop.updated" });
   });
 }
+
+export type ClientRules = {
+  /** How close to the appointment a client may still move or cancel. */
+  cancel_cutoff_minutes: number;
+  /** How many times their usual gap before a regular counts as overdue. */
+  overdue_multiplier: number;
+};
+
+export async function getClientRules(staff: StaffScope): Promise<ClientRules> {
+  const [rules] = await asStaff(staff.user_id, (tx) => tx<ClientRules[]>`
+    select cancel_cutoff_minutes, overdue_multiplier::float8 as overdue_multiplier
+    from app.shops where id = ${staff.shop_id}`);
+  if (!rules) throw new Error("The signed-in person's shop is missing");
+  return rules;
+}
+
+export async function updateClientRules(staff: StaffScope, input: ClientRules) {
+  await asStaff(staff.user_id, async (tx) => {
+    const changed = await tx`
+      update app.shops set
+        cancel_cutoff_minutes = ${input.cancel_cutoff_minutes}, overdue_multiplier = ${input.overdue_multiplier}
+      where id = ${staff.shop_id} returning id`;
+    if (changed.length === 0) throw new Error("Not allowed to change this shop");
+    await auditStaff(tx, { shopId: staff.shop_id, userId: staff.user_id, action: "shop.rules_updated" });
+  });
+}

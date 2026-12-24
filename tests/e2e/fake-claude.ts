@@ -47,8 +47,9 @@ createServer((request, response) => {
   request.on("data", (chunk: Buffer) => chunks.push(chunk));
   request.on("end", () => {
     if (request.method !== "POST") return response.end("ready");
-    const body = JSON.parse(Buffer.concat(chunks).toString()) as { model: string; messages: Message[] };
-    const next = answer(body.messages);
+    const body = JSON.parse(Buffer.concat(chunks).toString()) as { model: string; messages: Message[]; tools?: unknown };
+    // Only the receptionist has tools. Anything else is a win-back draft.
+    const next = body.tools ? answer(body.messages) : "Hi there,\n\nIt's been a while, and Sam would love to see you again.";
     response.setHeader("content-type", "application/json");
     response.end(JSON.stringify({
       id: `msg_${randomUUID()}`, type: "message", role: "assistant", model: body.model, stop_sequence: null,

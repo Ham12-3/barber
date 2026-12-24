@@ -15,3 +15,8 @@ export function parsePounds(text: string): number | null {
 
 /** 2250 becomes "22.50", ready to edit in a form. */
 export const poundsInput = (pence: number) => (pence / 100).toFixed(2);
+
+/** Millionths of a dollar or pound, rounded up to a whole cent or penny. */
+export const formatMicros = (micros: number, currency: "USD" | "GBP") =>
+  new Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "narrowSymbol" })
+    .format(Math.ceil(micros / 10_000) / 100);

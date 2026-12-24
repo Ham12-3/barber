@@ -182,6 +182,48 @@ try {
       };
     }))}`;
 
+    // Some of this month's online bookings came from a chat, a waitlist offer or
+    // a win-back message, so the results page has something to show. Each has
+    // its real cause behind it, as the database insists.
+    const online = await tx<{ id: string; client_id: string; barber_id: string; service_id: string; starts_at: Date; ends_at: Date; price_pence: number; created_at: Date }[]>`
+      select id, client_id, barber_id, service_id, starts_at, ends_at, price_pence, created_at from app.bookings
+      where shop_id = ${shopId} and source = 'form' and status <> 'cancelled'
+        and to_char(starts_at at time zone 'Europe/London', 'YYYY-MM') = ${today.slice(0, 7)}
+      order by starts_at, id`;
+    for (const [index, booking] of online.slice(0, 15).entries()) {
+      const cause = randomUUID();
+      const { created_at } = booking;
+      if (index === 1) {
+        await tx`insert into app.winback_messages ${tx({
+          id: cause, shop_id: shopId, client_id: booking.client_id, status: "sent",
+          draft: "Hi there, it's been a while. We'd love to see you.", final_text: "Hi there, it's been a while. We'd love to see you.",
+          approved_at: created_at, sent_at: created_at, created_at,
+        })}`;
+        await tx`update app.bookings set credited_to = 'winback', winback_message_id = ${cause} where id = ${booking.id}`;
+      } else if (index === 2 || index === 6) {
+        const entry = randomUUID();
+        const day = today; // Only shown to people still waiting, so any date will do.
+        await tx`insert into app.waitlist_entries ${tx({
+          id: entry, shop_id: shopId, client_id: booking.client_id, service_id: booking.service_id, status: "fulfilled",
+          weekdays: [1, 2, 3, 4, 5, 6, 7], earliest_time: "08:00", latest_time: "20:00", from_date: day, to_date: day, created_at,
+        })}`;
+        await tx`insert into app.slot_offers ${tx({
+          id: cause, shop_id: shopId, waitlist_entry_id: entry, barber_id: booking.barber_id, status: "claimed",
+          starts_at: booking.starts_at, ends_at: booking.ends_at, price_pence: booking.price_pence,
+          token_hash: hashToken(linkToken("offer-link", cause)), expires_at: created_at, created_at,
+        })}`;
+        await tx`update app.bookings set source = 'waitlist', credited_to = 'waitlist', slot_offer_id = ${cause} where id = ${booking.id}`;
+      } else {
+        await tx`insert into app.conversations ${tx({
+          id: cause, shop_id: shopId, session_token_hash: hashToken(randomUUID()), last_message_at: created_at, created_at,
+        })}`;
+        await tx`insert into app.messages ${tx({
+          shop_id: shopId, conversation_id: cause, author: "client", content: "Yes please, book me in", created_at,
+        })}`;
+        await tx`update app.bookings set source = 'ai', credited_to = 'ai', conversation_id = ${cause} where id = ${booking.id}`;
+      }
+    }
+
     const count = (status: string) => diary.filter((row) => row.status === status).length;
     console.log(
       `Seeded ${shop.name}: ${barbers.length} barbers, ${services.length} services, ${clients.length} clients, ` +

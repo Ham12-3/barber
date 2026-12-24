@@ -75,3 +75,20 @@ export function londonInstant(date: string, minutes: number): Date {
   const shows = (at: Date) => `${londonDate(at)}T${formatTime(at)}` === wanted;
   return !shows(winter) && shows(summer) ? summer : winter;
 }
+
+// A "month" is written "2026-12".
+
+export const londonMonth = (at: Date) => londonDate(at).slice(0, 7);
+
+export function addMonths(month: string, count: number): string {
+  const value = new Date(`${month}-01T00:00:00Z`);
+  value.setUTCMonth(value.getUTCMonth() + count);
+  return value.toISOString().slice(0, 7);
+}
+
+/** The first moment of the month on the shop's clock. */
+export const monthStart = (month: string) => londonInstant(`${month}-01`, 0);
+
+/** "December 2026" */
+export const formatMonth = (month: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${month}-01T00:00:00Z`));
