@@ -261,9 +261,12 @@ export type Database = {
           created_at: string;
           credited_to: Database["app"]["Enums"]["booking_credit"] | null;
           ends_at: string;
+          finished_at: string | null;
           id: string;
+          marketing_requested: boolean;
           name_on_booking: string;
           price_pence: number;
+          request_key: string | null;
           service_id: string;
           shop_id: string;
           slot_offer_id: string | null;
@@ -283,9 +286,12 @@ export type Database = {
           created_at?: string;
           credited_to?: Database["app"]["Enums"]["booking_credit"] | null;
           ends_at: string;
+          finished_at?: string | null;
           id?: string;
+          marketing_requested?: boolean;
           name_on_booking: string;
           price_pence: number;
+          request_key?: string | null;
           service_id: string;
           shop_id: string;
           slot_offer_id?: string | null;
@@ -304,9 +310,12 @@ export type Database = {
           created_at?: string;
           credited_to?: Database["app"]["Enums"]["booking_credit"] | null;
           ends_at?: string;
+          finished_at?: string | null;
           id?: string;
+          marketing_requested?: boolean;
           name_on_booking?: string;
           price_pence?: number;
+          request_key?: string | null;
           service_id?: string;
           shop_id?: string;
           slot_offer_id?: string | null;
@@ -1448,13 +1457,40 @@ export type Database = {
           email: string;
         }[];
       };
+      can_manage_barber: { Args: { barber: string }; Returns: boolean };
+      client_for_staff_booking: {
+        Args: { client_email: string; client_name: string; shop: string };
+        Returns: string;
+      };
       current_shop_id: { Args: Record<PropertyKey, never>; Returns: string };
+      lock_barbers: { Args: { wanted: string[] }; Returns: boolean };
       member_shop_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       own_barber_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       owned_barber_shop: { Args: { barber: string }; Returns: string };
       owned_shop_ids: { Args: Record<PropertyKey, never>; Returns: string[] };
       remove_barber_login: { Args: { barber: string }; Returns: string };
+      shop_id_for_booking_link: {
+        Args: { wanted_hash: string };
+        Returns: string;
+      };
       shop_id_for_slug: { Args: { wanted: string }; Returns: string };
+      staff_move_booking: {
+        Args: {
+          booking: string;
+          new_end: string;
+          new_start: string;
+          to_barber: string;
+        };
+        Returns: string;
+      };
+      staff_set_booking_status: {
+        Args: {
+          at_time: string;
+          booking: string;
+          wanted: Database["app"]["Enums"]["booking_status"];
+        };
+        Returns: string;
+      };
     };
     Enums: {
       actor_type: "client" | "staff" | "ai" | "system";

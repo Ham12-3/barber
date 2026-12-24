@@ -26,6 +26,14 @@ export async function asVisitor<T>(shopId: string, work: Work<T>): Promise<T> {
   return run(work, "shop_visitor", "app.shop_id", uuid.parse(shopId));
 }
 
+/**
+ * A public visitor before the server knows which shop they want. Sees no rows
+ * at all, and can only run the functions that turn a web address into a shop.
+ */
+export async function beforeShop<T>(work: Work<T>): Promise<T> {
+  return run(work, "shop_visitor", "app.shop_id", "");
+}
+
 /** A scheduled job working on one shop. */
 export async function asJob<T>(shopId: string, work: Work<T>): Promise<T> {
   return run(work, "job_runner", "app.shop_id", uuid.parse(shopId));

@@ -6,6 +6,7 @@ const schema = z.object({
   SUPABASE_URL: z.url({ protocol: /^https?$/ }),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   SUPABASE_SECRET_KEY: z.string().min(1),
+  HASH_SECRET: z.string().min(32),
 });
 
 const result = schema.safeParse(process.env);
