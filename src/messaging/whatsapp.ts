@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { TEMPLATES, templateId, type TemplateName } from "@/core/whatsapp";
 import { SendError } from "./messenger";
 
 export type OutgoingWhatsApp = {
@@ -70,5 +71,17 @@ export function metaSender(accessToken: string): WhatsAppSender {
       if (code === undefined) throw new SendError("unknown", String(response.status));
       throw new SendError(passing.has(code) ? "later" : "refused", `${response.status} ${code}`);
     },
+  };
+}
+
+/** What Meta needs in order to approve a template. */
+export function templateRequest(name: TemplateName, site: string) {
+  const { category, body, button, path, example } = TEMPLATES[name];
+  return {
+    name: templateId(name), language: "en_GB", category: category.toUpperCase(),
+    components: [
+      { type: "BODY", text: body, example: { body_text: [example] } },
+      { type: "BUTTONS", buttons: [{ type: "URL", text: button, url: `${site}${path}{{1}}`, example: [`${site}${path}example`] }] },
+    ],
   };
 }

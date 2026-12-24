@@ -17,6 +17,10 @@
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
     "test:conversations": "LIVE_AI=yes vitest run --project conversations",
+    "shop:add": "tsx --conditions=react-server scripts/add-shop.ts",
+    "whatsapp:connect": "tsx --conditions=react-server scripts/connect-whatsapp.ts",
+    "whatsapp:templates": "tsx --conditions=react-server scripts/whatsapp-templates.ts",
+    "whatsapp:pretend": "tsx --conditions=react-server scripts/pretend-whatsapp.ts --local",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:integration"
   },
   "dependencies": {

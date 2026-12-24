@@ -6,7 +6,7 @@ import { addDays, weekdayOf } from "../../src/core/time";
 import { linkToken } from "../../src/services/links";
 import { hashToken } from "../../src/services/secrets";
 import { buildDiary, HISTORY_DAYS } from "./diary";
-import { barbers, clients, hoursFor, services, shop } from "./shop";
+import { barbers, clients, hoursFor, PRETEND_NUMBER_ID, services, shop } from "./shop";
 
 const settings = {
   database: required("LOCAL_ADMIN_DATABASE_URL"),
@@ -50,6 +50,11 @@ try {
   await sql.begin(async (tx) => {
     const shopId = randomUUID();
     await tx`insert into app.shops ${tx({ id: shopId, ...shop })}`;
+
+    // Not a real number: Ofcom keeps these for drama. "pnpm whatsapp:pretend" writes to it.
+    await tx`insert into app.whatsapp_numbers ${tx({
+      shop_id: shopId, phone_number_id: PRETEND_NUMBER_ID, display_number: "+442079460000",
+    })}`;
 
     const barberIds = new Map(barbers.map((barber) => [barber.key, randomUUID()]));
     const barberId = (key: string) => lookup(barberIds, key);

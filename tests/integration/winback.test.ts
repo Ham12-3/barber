@@ -258,6 +258,24 @@ describe("opting out", () => {
     expect(await listOverdue(owner(), later(31 * DAY))).toMatchObject([{ blocked: "no_consent" }]);
   });
 
+  it("works from the button email apps show, which gives nothing away", async () => {
+    await overdue();
+    const { stop } = await send();
+    const address = new URL(outbox.sent[0]?.unsubscribeUrl ?? "");
+    expect(address.pathname).toBe(`/api/unsubscribe/${stop}`);
+    const { GET, POST } = await import("@/app/api/unsubscribe/[token]/route");
+    const press = (token: string) => ({ params: Promise.resolve({ token }) });
+    // Opening the address only leads to the page with a button.
+    const opened = await GET(new Request(address), press(stop));
+    expect([opened.status, opened.headers.get("location")]).toEqual([307, `/unsubscribe/${stop}`]);
+    expect(await findUnsubscribe(stop)).toMatchObject({ on: true });
+    for (const token of ["x".repeat(43), stop]) {
+      const response = await POST(new Request(address, { method: "POST" }), press(token));
+      expect([response.status, await response.text()]).toEqual([200, ""]);
+    }
+    expect(await findUnsubscribe(stop)).toMatchObject({ on: false });
+  });
+
   it("refuses a made-up link, and a booking link used as one", async () => {
     await overdue();
     const { invite } = await send();

@@ -28,7 +28,7 @@ export default async function ClientsPage() {
       )}
       <Section title="Find a client">
         <ActionForm action={find} submit="Find">
-          <Field name="wanted" label="Name, email or WhatsApp number" required maxLength={120} autoComplete="off" />
+          <Field name="wanted" label="Name or email, or a WhatsApp number" required maxLength={120} autoComplete="off" />
         </ActionForm>
       </Section>
     </main>

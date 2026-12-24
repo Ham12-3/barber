@@ -3,8 +3,10 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getMembership } from "@/services/staff";
+import { onBehalfOf } from "./admin";
 import { homeFor } from "./session";
 import { authClient } from "./supabase";
+import { visitorAddress } from "./visitor-address";
 
 const loginForm = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email()),
@@ -19,7 +21,7 @@ export async function signIn(_previous: LoginState, form: FormData): Promise<Log
   const input = loginForm.safeParse({ email: typed, password: form.get("password") });
   if (!input.success) return { email, error: "Enter your email address and password." };
 
-  const supabase = await authClient();
+  const supabase = await authClient(onBehalfOf(await visitorAddress()));
   const { data, error } = await supabase.auth.signInWithPassword(input.data);
   if (error) {
     if (error.status === 429) return { email, error: "Too many attempts. Wait a few minutes, then try again." };

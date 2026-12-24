@@ -6,6 +6,8 @@ export const shop = {
   address: "12 Example Street, London",
 };
 
+export const PRETEND_NUMBER_ID = "100000000000001";
+
 export const services = [
   { key: "haircut", name: "Haircut", minutes: 30, pence: 2200, weight: 9, description: "Scissor or clipper cut" },
   { key: "fade", name: "Skin fade", minutes: 45, pence: 2800, weight: 8, description: "Faded down to the skin" },

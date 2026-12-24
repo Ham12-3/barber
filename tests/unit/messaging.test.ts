@@ -6,7 +6,7 @@ import {
 import { readWebhook } from "@/core/whatsapp-webhook";
 import { SendError } from "@/messaging/messenger";
 import { resendMessenger } from "@/messaging/resend";
-import { metaSender } from "@/messaging/whatsapp";
+import { metaSender, templateRequest } from "@/messaging/whatsapp";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -158,6 +158,12 @@ describe("WhatsApp templates", () => {
     expect(body.length).toBeLessThanOrEqual(1024);
     expect(button.length).toBeLessThanOrEqual(25);
     expect(templateId(name)).toMatch(/^[a-z0-9_]+$/);
+  });
+
+  it.each(names)("%s is sent to Meta with an example for every gap", (name) => {
+    const request = templateRequest(name, "https://example.com");
+    expect(request).toMatchObject({ name: templateId(name), language: "en_GB", category: "UTILITY" });
+    expect(JSON.stringify(request)).toContain(`https://example.com${TEMPLATES[name].path}{{1}}`);
   });
 
   it("say the same thing as text, with the button as a link", () => {

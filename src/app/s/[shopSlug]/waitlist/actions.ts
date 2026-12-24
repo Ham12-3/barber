@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { workSoon } from "@/app/soon";
 import { failed, invalid, type FormState } from "@/core/form-state";
 import { joinWaitlist } from "@/services/waitlist";
-import { visitorAddress } from "../address";
+import { visitorAddress } from "@/auth/visitor-address";
 import { requireShop } from "../shop";
 import { waitlistForm } from "./forms";
 

@@ -5,9 +5,10 @@ import { env } from "@/env";
 import { cookieOptions } from "./cookie-options";
 
 /** Supabase is used for login only. All data goes through src/db. */
-export async function authClient() {
+export async function authClient(as: { key: string; headers?: Record<string, string> } = { key: env.SUPABASE_PUBLISHABLE_KEY }) {
   const store = await cookies();
-  return createServerClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {
+  return createServerClient(env.SUPABASE_URL, as.key, {
+    global: { headers: as.headers ?? {} },
     cookieOptions,
     cookies: {
       getAll: () => store.getAll(),

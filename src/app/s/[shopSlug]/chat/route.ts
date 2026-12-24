@@ -6,7 +6,7 @@ import { askForPerson, enterCode, openChat, sendMessage, type ChatResult, type V
 import { claude } from "@/ai/claude";
 import { LONGEST_MESSAGE, type ChatProblem } from "@/core/chat";
 import { findPublicShop } from "@/services/public-shop";
-import { visitorAddress } from "../address";
+import { visitorAddress } from "@/auth/visitor-address";
 import { CHAT_COOKIE, chatCookie } from "./cookie";
 
 /** Room for the AI to look things up before it answers. */

@@ -9,7 +9,7 @@ import { formatPence } from "@/core/money";
 import { slotHref } from "@/core/slot-query";
 import { formatDate, formatTime, londonDate } from "@/core/time";
 import { bookOnline } from "@/services/bookings";
-import { visitorAddress } from "../address";
+import { visitorAddress } from "@/auth/visitor-address";
 import { requireShop } from "../shop";
 import { bookingForm } from "./forms";
 

@@ -11,6 +11,8 @@ const onThisComputer = (address: string) => localHosts.includes(URL.parse(addres
 
 const schema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  /** The hosted database's certificate, so we know we are talking to it. */
+  DATABASE_CA_CERT: optional(z.string().startsWith("-----BEGIN CERTIFICATE-----")),
   SUPABASE_URL: z.url({ protocol: /^https?$/ }),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   SUPABASE_SECRET_KEY: z.string().min(1),
