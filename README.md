@@ -2,9 +2,9 @@
 
 An AI front desk for UK barber shops. See the [plan](docs/PLAN.md) for the design and [CLAUDE.md](CLAUDE.md) for the rules and commands.
 
-**Working so far (phases 1 to 3):** online booking, the barber's day view, walk-ins and phone bookings, staff login and invitations, and shop settings. There is no AI yet, and no emails are sent to clients.
+**Working so far (phases 1 to 4):** the AI receptionist, one-time codes, handover to the owner's inbox, online booking, the barber's day view, walk-ins and phone bookings, staff login and invitations, and shop settings. No emails are really sent to clients yet.
 
-Clients of the sample shop book at <http://localhost:3000/s/northgate-barbers>.
+Clients of the sample shop chat and book at <http://localhost:3000/s/northgate-barbers>.
 
 ## Run it on your computer
 
@@ -22,11 +22,17 @@ Then open <http://localhost:3000>.
 
 `pnpm db:reset` erases the local database and fills it with a made-up shop. Run it again on a later day to get bookings for that day.
 
+### Turn on the AI
+
+Without an API key, clients get the booking form. To get the chat, put a key from the [Claude Console](https://platform.claude.com) on the `ANTHROPIC_API_KEY` line of `.env.local`, then restart `pnpm dev`. Chats are charged to that key, up to £30 a month for each shop. `AI_MODEL` picks the model.
+
+One-time codes and emails to the owner are not really sent. Read them at <http://localhost:3000/dev/inbox>, which only exists under `pnpm dev`.
+
 ### Sample logins
 
 | Email | Sees |
 |---|---|
-| `owner@example.com` | Every barber's bookings today, free times and settings |
+| `owner@example.com` | Every barber's bookings today, the inbox, free times and settings |
 | `marcus@example.com`, `yusuf@example.com`, `dani@example.com` | Only their own bookings today |
 
 They share one password: `SEED_STAFF_PASSWORD` in `.env.local`. Resetting the database replaces these logins, so sign in again afterwards.
@@ -41,4 +47,6 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-`pnpm check` runs type checks, linting, unit tests and database tests. The second command downloads the test browser and is only needed once.
+`pnpm check` runs type checks, linting, unit tests and database tests. The second command downloads the test browser and is only needed once. The browser tests use a stand-in for the AI, so they are free.
+
+`pnpm test:conversations` holds 34 conversations with the real AI. It needs a key and costs a few dollars each time.

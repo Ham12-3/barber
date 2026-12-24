@@ -1,6 +1,6 @@
 # ChairFull: version 1 plan
 
-Status: **approved**. Written 24 December 2026. Phases 1, 2 and 3 are built; phase 4 is next.
+Status: **approved**. Written 24 December 2026. Phases 1 to 4 are built; phase 5 is next. The live AI conversation tests are written but have not been run, because they need an API key.
 
 ## 1. Decisions already made
 
@@ -76,7 +76,7 @@ This also stops a booking landing on a held slot or on time off. Opening hours a
 
 | Table | Main columns | Notes |
 |---|---|---|
-| `conversations` | channel, session_token_hash, client_id, verified_until, ai_paused, handover_reason, handover_at | Verification lasts 30 minutes |
+| `conversations` | channel, session_token_hash, client_id, verified_until, ai_paused, handover_reason, handover_at, turn_id, turn_until | Verification lasts 30 minutes |
 | `messages` | conversation_id, author (client, ai, staff or system), content, tool_data | Deleted after 6 months; the conversation row stays for results |
 | `booking_proposals` | conversation_id, action, details, shown_at, expires_at, used_at | Exact details the client must agree to |
 | `verification_codes` | conversation_id, client_id, code_hash, expires_at, attempts, used_at | 10 minutes, single use, 5 attempts |
@@ -129,44 +129,59 @@ Moving and cancelling work the same way, and also need a verified client.
 - Every booking locks the barber's row, checks everything again, then saves. If the time has gone, the client gets the next 3 free times.
 - Pressing the button twice books once. If the price changed after the client saw it, nothing is booked until they agree to the new one.
 - Online limits are 3 upcoming bookings per email, 6 attempts an hour per email and 20 an hour per network address. All give the same message. Someone could still learn that an email has 3 upcoming bookings by being refused, which is the price of having the cap.
-- Using an existing client's email never changes that client's record. If the marketing box was ticked, the booking notes it as a request only. It becomes consent once they verify the address, in phase 4 or later.
-- After booking, the client sees a private page showing that booking. It is read-only until phase 5 adds emails, moving and cancelling.
+- Using an existing client's email never changes that client's record. If the marketing box was ticked, the booking notes it as a request only. See "Chat" for when it becomes consent.
+- After booking, the client sees a private page showing that booking. It is read-only until phase 5 adds emails and changes by link.
 - Staff can book at short notice and any distance ahead, but inside working hours. Walk-ins start now and may be outside hours or in a break. Neither can overlap another booking or time off.
 - Marking a booking done early, or as a no-show, frees the rest of its time. Both can be undone unless someone else has taken it. Cancelling cannot be undone.
 - Barbers can add, move, mark and cancel bookings in their own chair only. They change bookings through database functions, never the table.
 - For phase 5: a job to clear out old `rate_limits` rows. For phase 7: confirm the host sets `x-forwarded-for` itself, because the address limit depends on it.
 
-**One-time codes**
-- The reply is always "If that email matches a booking, we've sent a code". Sending happens in the background, so response time gives nothing away.
-- The code goes into a separate form and never reaches the AI.
+**Chat** (built in phase 4)
+- The page greets first with fixed text saying it is an AI assistant. The exact booking details, and the "Yes" button, come from the database, not from the AI's words.
+- What the client types reaches the AI inside a JSON value, next to facts only the server can write, such as whether they are verified.
+- One reply at a time. A proposal counts as shown only when the reply holding it is saved, so agreeing always takes a later message. Proposals last 30 minutes.
+- With the same barber, a moved booking keeps its price and length. Another barber's own price and length apply, and the client sees them first.
+- The chat stays open to that browser for 7 days through a private cookie. Limits are 45 messages an hour per chat and 90 per network address.
+- Handover comes from the AI or an "Ask for a person" button. The owner gets an email with a link and none of the client's words, at most 10 an hour. Replies show in the chat only, so for now the client has to keep the page or come back to it.
+- Without an API key, or with the budget spent, `/s/[shopSlug]` goes to the booking form. Chats with a person carry on.
+- `join_waitlist` moved to phase 5. Until offers exist, the AI would be making a promise the app can't keep.
+- The booking details in chat do not ask about marketing. A tick on the form stays a request even after a code is entered, because someone else may have ticked it. Phase 5 emails will offer the choice to the address itself.
+- For phase 5: retry unsent messages, and delete chats older than `chat_retention_days`. For phase 6: let the owner change the 2-hour limit for moving and cancelling.
+
+**One-time codes** (built in phase 4)
+- The reply is always "If that email matches a client, a code is on its way". The lookup and sending happen after the reply, so response time gives nothing away.
+- The code goes into a separate form and never reaches the AI. It is not kept in `outbound_messages` either, because that would store it in plain text.
+- Only the newest code works. Limits are 3 codes an hour per email, 5 per chat and 15 per network address. A right code lasts 30 minutes.
 
 **Cancellation filler**
 - Offers go out between 08:00 and 21:00: 30 minutes long, 15 if the slot is under 24 hours away, 10 if under 4 hours, none under 1 hour.
 - A cancellation outside those hours stays on public sale and is offered at 08:00 if still free.
 - Claiming needs a button press. The claim checks the expiry time in the database, so a late job cannot let an expired claim through.
 
-**Spending cap**
+**Spending cap** (built in phase 4)
 - Before each AI call, the server reserves the most that call could cost. If the cap would be passed, the client sees the booking form instead.
-- Suggested default cap: £30 per shop per month.
+- Default cap: £30 per shop per calendar month. Claude is billed in dollars, and $1 is counted as £1, which errs on the side of stopping early.
+- If a call is cut off and may still be billed, the full reserved amount is kept.
 
 ## 5. Folder structure
 
 ```
 src/
   app/
-    s/[shopSlug]/          public chat, booking form
+    s/[shopSlug]/          public chat (with its own chat/ route), booking form
     b/[token]/             manage a booking
     offer/[token]/         claim a waitlist offer
     unsubscribe/[token]/
     (staff)/today/         barber day view
-    (staff)/dashboard/     owner results, inbox, win-back, settings
+    (staff)/inbox/         chats that need a person
+    (staff)/dashboard/     owner results, win-back, settings
     dev/inbox/             fake messages, disabled in production
-    api/chat/  api/jobs/tick/  api/webhooks/whatsapp/
+    api/jobs/tick/  api/webhooks/whatsapp/
   core/                    plain logic, no database or network
     availability/  time/  money/  winback/  waitlist/
   services/                bookings, clients, waitlist, winback, reporting
   calendar/                CalendarPort and our own implementation
-  ai/                      tool loop, system prompt, one file per tool
+  ai/                      tool loop, system prompt, tools
   messaging/               adapter interface; fake, email, whatsapp
   db/                      connection, roles, generated types
   components/
@@ -200,7 +215,7 @@ CLAUDE.md
 | 2. Shop settings and availability | Both clock changes tested |
 | 3. Booking logic, form, barber day view | Consent box, walk-ins and form rate limits. Confirmation is on screen only until phase 5 |
 | 4. AI receptionist, codes, handover | Chat rate limits and AI spending cap moved here, plus an email to the owner on handover |
-| 5. Emails, waitlist, filler | Manage-booking links |
+| 5. Emails, waitlist, filler | Manage-booking links, the `join_waitlist` tool |
 | 6. Win-back and dashboard | Client data export and deletion |
 | 7. Real email, WhatsApp, review, launch | Email launches first; WhatsApp can follow |
 
@@ -231,7 +246,7 @@ My estimate assumes 300 conversations a month. Each has about 12 AI calls, 66,00
 | Claude Sonnet 5.6 | about $0.06 | about $17 |
 | Claude Haiku 5.5 | under $0.01 | about $1 |
 
-Plan: build on Opus 5.6, then run the same conversation tests on the two cheaper models in phase 4. You then choose using pass rates and measured cost. A full live test run on Opus should cost about $3.
+Plan: build on Opus 5.6, then run the same conversation tests on the two cheaper models once there is an API key. You then choose using pass rates and measured cost. A full live test run on Opus should cost about $3.
 
 ### WhatsApp, per shop, from phase 7
 
@@ -259,8 +274,8 @@ Example: 1,600 replies, 400 confirmations or reminders and 20 win-backs cost abo
 
 ## 10. What I need from you
 
-- **Now:** the go-ahead for phase 4.
-- **Phase 4:** an Anthropic API key with a small amount of credit.
+- **Now:** an Anthropic API key with a small amount of credit, to run the live conversation tests, and the go-ahead for phase 5.
+- **Before launch:** Claude Opus 5.6 needs Anthropic to keep chats for 30 days, so the privacy notice must say so.
 - **Phase 7:** Vercel, Supabase and Resend accounts, a domain name and, for WhatsApp, a Meta business account and phone number.
 
 I will ask before adding any paid service or major dependency not listed here.

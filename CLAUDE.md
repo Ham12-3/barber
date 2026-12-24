@@ -4,7 +4,7 @@ An AI front desk for UK barber shops. Its one job is to keep the chairs full. Cl
 
 The design, schema, defaults and costs are in [docs/PLAN.md](docs/PLAN.md). Read the relevant section before starting a phase. If the code needs to differ from the plan, say so and update the plan in the same commit.
 
-**Current state:** phases 1 (setup, schema, row level security, login, seed data), 2 (shop settings, barbers, hours, staff logins, availability) and 3 (booking logic, online form, day view, walk-ins) are finished. Phase 4 is next. Update this line when a phase is finished.
+**Current state:** phases 1 (setup, schema, row level security, login, seed data), 2 (shop settings, barbers, hours, staff logins, availability), 3 (booking logic, online form, day view, walk-ins) and 4 (AI receptionist, one-time codes, handover) are finished. The live conversation tests are written but have not been run. Phase 5 is next. Update this line when a phase is finished.
 
 ## Commands
 
@@ -21,8 +21,8 @@ Keep this table matching `package.json`. First-time setup is in [README.md](READ
 | `pnpm lint` | Linting |
 | `pnpm test` | Unit tests |
 | `pnpm test:integration` | Tests against the local database, including races and shop separation |
-| `pnpm test:e2e` | Playwright browser tests. Needs the seed data |
-| `pnpm test:conversations` | Added in phase 4. Live AI conversations. Costs money, so ask before running |
+| `pnpm test:e2e` | Playwright browser tests, with a stand-in for the AI. Needs the seed data |
+| `pnpm test:conversations` | Live AI conversations. Needs `ANTHROPIC_API_KEY` in `.env.local`. Costs money, so ask before running |
 | `pnpm check` | Type check, lint, unit and integration tests |
 
 ## Rules that must not be broken
@@ -69,6 +69,8 @@ Keep this table matching `package.json`. First-time setup is in [README.md](READ
 - It says it is an AI assistant in its first message.
 - It repeats the service, barber, date, time and price, and gets a clear yes before booking.
 - It hands over when asked, on a complaint or when unsure. It then stays silent in that conversation until the owner turns it back on.
+- Proposals are marked as shown only in `finishTurn`. That is what makes the client agree in a later message, so nothing else may set `shown_at`.
+- Sent-back thinking blocks must be unchanged within a turn and left out of finished turns.
 - Tool errors must help it recover, for example "slot just taken, here are the next 3 available".
 
 **Results**
