@@ -16,6 +16,12 @@ You need Node 24 or later, pnpm, and Docker running.
 pnpm install
 cp .env.example .env.local
 pnpm db:start
+pnpm exec supabase status
+```
+
+The last command shows a **Secret** key. Copy it to the `SUPABASE_SECRET_KEY` line of `.env.local`. It's the same on every computer and only works locally, but GitHub refuses files that contain it. Then:
+
+```bash
 pnpm db:reset
 pnpm dev
 ```
