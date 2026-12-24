@@ -45,7 +45,7 @@ export async function answerWaiting(
         return await done({ text: "", cards: [], turn: [] });
       }
       const reply = await answer(ask, turn, waiting.text, {
-        shop, shopId, conversationId, whatsappUser: user, upTo, address: `whatsapp:${user}`, now, later, cards: [], handedOver: false,
+        shop, shopId, conversationId, whatsappUser: user, upTo, address: `whatsapp:${user}`, now, later, cards: [], handedOver: false, freeTimes: [],
       });
       const text = waiting.greet && reply.text ? `${whatsappGreeting(shop.name)}\n\n${reply.text}` : reply.text;
       await done({ ...reply, text });

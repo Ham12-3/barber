@@ -5,7 +5,7 @@ import { addDays, formatDate, formatTime, londonDate, londonInstant, minutesOf }
 import { findAvailability, type DayOfSlots } from "@/services/availability";
 import { findOwnBookings } from "@/services/proposals";
 import { getShopFacts, listPublicServices } from "@/services/public-shop";
-import { date, defineTool, id, time } from "./tool";
+import { date, defineTool, id, rememberTimes, time } from "./tool";
 
 const showWeek = (week: DayHours[]) => WEEKDAYS.map((name, index) => {
   const day = week.find((item) => item.weekday === index + 1);
@@ -114,12 +114,16 @@ export const checkAvailability = defineTool({
     if (!result.ok) return { error: "That service isn't offered, or not by that barber. Use list_services for what is." };
     if (result.days.length === 0) return { error: "That is further ahead than the shop takes bookings. See get_shop_info." };
     const shown = result.days.map(wanted);
-    if (shown.some((day) => day.slots.length > 0)) return { days: shown.map(showDay) };
+    if (shown.some((day) => day.slots.length > 0)) {
+      rememberTimes(context, shown.flatMap((day) => day.slots));
+      return { days: shown.map(showDay) };
+    }
 
     const after = await findAvailability(shopId, { ...query, from: addDays(from, days), days: MOST_DAYS }, now);
     const next = after.ok ? after.days.map(wanted).filter((day) => day.slots.length > 0).slice(0, 2) : [];
     // The same days without the time limits, in case another time would do.
     const other = result.days.filter((day) => day.slots.length > 0).slice(0, 2);
+    rememberTimes(context, [...other, ...next].flatMap((day) => day.slots));
     return {
       days: shown.map(showDay),
       note: "Nothing is free for what was asked.",

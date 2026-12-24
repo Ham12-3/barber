@@ -16,6 +16,8 @@ export type ToolContext = Chat & {
   cards: SavedCard[];
   /** Ends the turn: a person has the chat now. */
   handedOver: boolean;
+  /** Start times found free while answering, as HH:MM, for the suggested replies. */
+  freeTimes: string[];
 };
 
 /** "error" is written for the AI: what went wrong and what to do about it. */
@@ -69,6 +71,12 @@ export const showSlots = (slots: Slot[]) => slots.map((slot) => ({
   ...showTime(slot.starts_at), barber: slot.barber_name, barber_id: slot.barber_id, price: formatPence(slot.price_pence),
 }));
 
-export const slotTaken = (next: Slot[]): ToolResult => next.length > 0
-  ? { error: "That time is not free. Nothing was changed. Offer the client these next free times.", next_free_times: showSlots(next) }
-  : { error: "That time is not free. Nothing was changed. Use check_availability to find another." };
+export function slotTaken(context: ToolContext, next: Slot[]): ToolResult {
+  if (next.length === 0) return { error: "That time is not free. Nothing was changed. Use check_availability to find another." };
+  rememberTimes(context, next);
+  return { error: "That time is not free. Nothing was changed. Offer the client these next free times.", next_free_times: showSlots(next) };
+}
+
+export const rememberTimes = (context: ToolContext, slots: Slot[]) => {
+  context.freeTimes.push(...slots.map((slot) => formatTime(slot.starts_at)));
+};

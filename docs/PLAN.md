@@ -144,6 +144,7 @@ Moving and cancelling work the same way, and also need a verified client.
 - One reply at a time. A proposal counts as shown only when the reply holding it is saved, so agreeing always takes a later message. Proposals last 30 minutes.
 - With the same barber, a moved booking keeps its price and length. Another barber's own price and length apply, and the client sees them first.
 - The chat stays open to that browser for 7 days through a private cookie. Limits are 45 messages an hour per chat, and 90 an hour or 300 a day per network address.
+- The web chat shows replies to tap: common questions when it opens, then the services, days, barbers or free times the last answer was about. The server works them out from the database, so they cost nothing and can't be made up. There are none while it waits for a name, email or code, or once a person has the chat. A tap sends an ordinary message.
 - Handover comes from the AI or an "Ask for a person" button. The owner gets an email with a link and none of the client's words, at most 10 an hour. Replies show in the chat only, so for now the client has to keep the page or come back to it.
 - Without an API key, or with the budget spent, `/s/[shopSlug]` goes to the booking form. Chats with a person carry on.
 - `join_waitlist` was added in phase 5, once there were offers to send.

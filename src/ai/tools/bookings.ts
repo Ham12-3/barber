@@ -40,7 +40,7 @@ const problems = {
 
 async function confirmed(context: ToolContext, action: Action, proposalId: string): Promise<ToolResult> {
   const result = await confirmProposal(context, action, proposalId);
-  if (!result.ok) return result.error === "slot_taken" ? slotTaken(result.next) : { error: explain(context, result.error) };
+  if (!result.ok) return result.error === "slot_taken" ? slotTaken(context, result.next) : { error: explain(context, result.error) };
   context.cards = [...context.cards.filter((card) => card.kind !== "proposal"), { kind: "done", proposalId }];
   return {
     status: { book: "Done. It is booked.", move: "Done. It is moved.", cancel: "Done. It is cancelled." }[action],
@@ -85,7 +85,7 @@ async function book(
     serviceId: service_id, barberId: input.barber_id, startsAt: instant(day, clock), name: client_name, email,
   });
   if (result.ok) return proposed(context, result.proposal);
-  return result.error === "slot_taken" ? slotTaken(result.next) : { error: problems[result.error] };
+  return result.error === "slot_taken" ? slotTaken(context, result.next) : { error: problems[result.error] };
 }
 
 export const createBooking = defineTool({
@@ -137,7 +137,7 @@ export const rescheduleBooking = defineTool({
       bookingId: input.booking_id, barberId: input.barber_id, startsAt: instant(input.date, input.time),
     });
     if (result.ok) return proposed(context, result.proposal);
-    return result.error === "slot_taken" ? slotTaken(result.next) : { error: explain(context, result.error) };
+    return result.error === "slot_taken" ? slotTaken(context, result.next) : { error: explain(context, result.error) };
   },
 });
 
@@ -153,6 +153,6 @@ export const cancelBooking = defineTool({
     if (!input.booking_id) return { error: MISSING };
     const result = await proposeCancel(context, input.booking_id);
     if (result.ok) return proposed(context, result.proposal);
-    return result.error === "slot_taken" ? slotTaken(result.next) : { error: explain(context, result.error) };
+    return result.error === "slot_taken" ? slotTaken(context, result.next) : { error: explain(context, result.error) };
   },
 });
