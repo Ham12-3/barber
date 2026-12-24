@@ -4,7 +4,7 @@ An AI front desk for UK barber shops. Its one job is to keep the chairs full. Cl
 
 The design, schema, defaults and costs are in [docs/PLAN.md](docs/PLAN.md). Read the relevant section before starting a phase. If the code needs to differ from the plan, say so and update the plan in the same commit.
 
-**Current state:** phases 1 (setup, schema, row level security, login, seed data) and 2 (shop settings, barbers, hours, staff logins, availability) are finished. Phase 3 is next. Update this line when a phase is finished.
+**Current state:** phases 1 (setup, schema, row level security, login, seed data), 2 (shop settings, barbers, hours, staff logins, availability) and 3 (booking logic, online form, day view, walk-ins) are finished. Phase 4 is next. Update this line when a phase is finished.
 
 ## Commands
 

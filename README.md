@@ -2,7 +2,9 @@
 
 An AI front desk for UK barber shops. See the [plan](docs/PLAN.md) for the design and [CLAUDE.md](CLAUDE.md) for the rules and commands.
 
-**Working so far (phases 1 and 2):** staff login and invitations, shop settings, services, barbers, working hours, time off and free times. There is no booking, client page or AI yet.
+**Working so far (phases 1 to 3):** online booking, the barber's day view, walk-ins and phone bookings, staff login and invitations, and shop settings. There is no AI yet, and no emails are sent to clients.
+
+Clients of the sample shop book at <http://localhost:3000/s/northgate-barbers>.
 
 ## Run it on your computer
 

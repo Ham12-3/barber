@@ -1,6 +1,6 @@
 # ChairFull: version 1 plan
 
-Status: **approved**. Written 24 December 2026. Phases 1 and 2 are built; phase 3 is next.
+Status: **approved**. Written 24 December 2026. Phases 1, 2 and 3 are built; phase 4 is next.
 
 ## 1. Decisions already made
 
@@ -56,7 +56,7 @@ Every table has `id`, `shop_id` and `created_at` unless noted. Foreign keys incl
 |---|---|---|
 | `clients` | name, email, anonymised_at | Email is unique within a shop, ignoring case |
 | `client_channels` | client_id, kind, address, verified_at | Holds verified WhatsApp numbers in phase 7 |
-| `bookings` | client_id, barber_id, service_id, starts_at, ends_at, status, price_pence, name_on_booking, source, credited_to, conversation_id, slot_offer_id, winback_message_id | Client is optional, for walk-ins |
+| `bookings` | client_id, barber_id, service_id, starts_at, ends_at, status, price_pence, name_on_booking, source, credited_to, conversation_id, slot_offer_id, winback_message_id, finished_at, request_key, marketing_requested | Client is optional, for walk-ins |
 | `busy_periods` | barber_id, during, kind, booking_id, slot_offer_id, time_off_id | **Double-booking guard**, see below |
 | `booking_links` | booking_id, token_hash, expires_at | Opens one booking only |
 
@@ -124,6 +124,17 @@ Moving and cancelling work the same way, and also need a verified client.
 - Links last an hour and work once. Opening one changes nothing until a password is saved.
 - Owners cannot write to `shop_members`. Three database functions check ownership, so no owner can create another owner or take a login from another shop.
 - For phase 7: send login emails through Resend, and forward each visitor's IP address to Supabase Auth. Without that, all sign-ins share one rate limit.
+
+**Bookings** (built in phase 3)
+- Every booking locks the barber's row, checks everything again, then saves. If the time has gone, the client gets the next 3 free times.
+- Pressing the button twice books once. If the price changed after the client saw it, nothing is booked until they agree to the new one.
+- Online limits are 3 upcoming bookings per email, 6 attempts an hour per email and 20 an hour per network address. All give the same message. Someone could still learn that an email has 3 upcoming bookings by being refused, which is the price of having the cap.
+- Using an existing client's email never changes that client's record. If the marketing box was ticked, the booking notes it as a request only. It becomes consent once they verify the address, in phase 4 or later.
+- After booking, the client sees a private page showing that booking. It is read-only until phase 5 adds emails, moving and cancelling.
+- Staff can book at short notice and any distance ahead, but inside working hours. Walk-ins start now and may be outside hours or in a break. Neither can overlap another booking or time off.
+- Marking a booking done early, or as a no-show, frees the rest of its time. Both can be undone unless someone else has taken it. Cancelling cannot be undone.
+- Barbers can add, move, mark and cancel bookings in their own chair only. They change bookings through database functions, never the table.
+- For phase 5: a job to clear out old `rate_limits` rows. For phase 7: confirm the host sets `x-forwarded-for` itself, because the address limit depends on it.
 
 **One-time codes**
 - The reply is always "If that email matches a booking, we've sent a code". Sending happens in the background, so response time gives nothing away.
@@ -248,7 +259,7 @@ Example: 1,600 replies, 400 confirmations or reminders and 20 win-backs cost abo
 
 ## 10. What I need from you
 
-- **Now:** the go-ahead for phase 3.
+- **Now:** the go-ahead for phase 4.
 - **Phase 4:** an Anthropic API key with a small amount of credit.
 - **Phase 7:** Vercel, Supabase and Resend accounts, a domain name and, for WhatsApp, a Meta business account and phone number.
 
