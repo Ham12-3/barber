@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en-GB">
+  <body style="margin: 0; padding: 32px 20px; background: #fbfaf7; color: #1c1814; font-family: system-ui, sans-serif">
+    <h1 style="font-size: 24px">Choose a new password</h1>
+    <p style="font-size: 16px; line-height: 1.5">Someone asked to reset the password for this ChairFull login.</p>
+    <p>
+      <a
+        href="{{ .SiteURL }}/set-password?type=recovery&token={{ .TokenHash }}"
+        style="display: inline-block; padding: 14px 20px; border-radius: 10px; background: #144734; color: #ffffff; font-size: 16px; text-decoration: none"
+        >Choose a new password</a
+      >
+    </p>
+    <p style="font-size: 14px; line-height: 1.5; color: #5d554c">The link works once and lasts for an hour. If this wasn't you, ignore this email and your password stays the same.</p>
+  </body>
+</html>
