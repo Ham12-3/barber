@@ -1,6 +1,8 @@
 import "server-only";
+import { addDays, londonInstant } from "@/core/time";
 import { asStaff } from "@/db/context";
 import type { Database } from "@/db/types";
+import type { StaffScope } from "./shop";
 
 export type DiaryBooking = {
   id: string;
@@ -14,26 +16,23 @@ export type DiaryBooking = {
 };
 
 /**
- * Today's live bookings that this person is allowed to see: the whole shop for
- * an owner, their own chair for a barber. "Today" is the date in London.
+ * One day's live bookings that this person is allowed to see: the whole shop
+ * for an owner, their own chair for a barber. The date is the shop's own.
  */
-export async function getTodaysBookings(
-  userId: string,
-  shopId: string,
+export async function getDaysBookings(
+  staff: StaffScope,
+  date: string,
   barberId?: string,
 ): Promise<DiaryBooking[]> {
   return asStaff(
-    userId,
+    staff.user_id,
     (tx) => tx<DiaryBooking[]>`
-      with today as (select (now() at time zone 'Europe/London')::date as day)
       select b.id, b.barber_id, b.starts_at, b.ends_at, b.status, b.name_on_booking,
              b.price_pence, s.name as service_name
       from app.bookings b
       join app.services s on s.id = b.service_id
-      cross join today
-      where b.shop_id = ${shopId}
-        and b.starts_at >= (today.day::timestamp at time zone 'Europe/London')
-        and b.starts_at < ((today.day + 1)::timestamp at time zone 'Europe/London')
+      where b.shop_id = ${staff.shop_id}
+        and b.starts_at >= ${londonInstant(date, 0)} and b.starts_at < ${londonInstant(addDays(date, 1), 0)}
         and b.status <> 'cancelled'
         ${barberId ? tx`and b.barber_id = ${barberId}` : tx``}
       order by b.starts_at`,
@@ -42,16 +41,16 @@ export async function getTodaysBookings(
 
 export type Barber = { id: string; display_name: string };
 
-/** Working barbers, plus any turned off who still have someone booked in today. */
-export async function getTodaysBarbers(userId: string, shopId: string): Promise<Barber[]> {
+/** Working barbers, plus any turned off who still have someone booked in that day. */
+export async function getDaysBarbers(staff: StaffScope, date: string): Promise<Barber[]> {
   return asStaff(
-    userId,
+    staff.user_id,
     (tx) => tx<Barber[]>`
       select id, display_name from app.barbers
-      where shop_id = ${shopId} and (active or exists (
+      where shop_id = ${staff.shop_id} and (active or exists (
         select 1 from app.bookings b
         where b.barber_id = barbers.id and b.status <> 'cancelled'
-          and (b.starts_at at time zone 'Europe/London')::date = (now() at time zone 'Europe/London')::date
+          and b.starts_at >= ${londonInstant(date, 0)} and b.starts_at < ${londonInstant(addDays(date, 1), 0)}
       ))
       order by sort_order, display_name`,
   );

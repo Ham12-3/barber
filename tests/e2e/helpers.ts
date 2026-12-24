@@ -36,7 +36,29 @@ export async function createEmptyShop() {
   await sql`insert into app.shops ${sql({ id, slug: `test-${id}`, name: "Test Shop" })}`;
   await sql`insert into app.shop_members ${sql({ shop_id: id, user_id: data.user.id, role: "owner" })}`;
   return {
-    id, email, sql,
+    id, email, sql, slug: `test-${id}`,
+    /** A 30 minute, £22 haircut and these barbers, working 09:00 to 17:00 every day. */
+    async open(...names: string[]) {
+      const [service] = await sql<{ id: string }[]>`insert into app.services ${sql({
+        shop_id: id, name: "Haircut", duration_minutes: 30, price_pence: 2200,
+      })} returning id`;
+      const barbers = await sql<{ id: string }[]>`insert into app.barbers ${sql(
+        names.map((display_name, sort_order) => ({ shop_id: id, display_name, sort_order })),
+      )} returning id`;
+      await sql`insert into app.barber_services (shop_id, barber_id, service_id)
+        select shop_id, id, ${service!.id} from app.barbers where shop_id = ${id}`;
+      await sql`insert into app.working_hours (shop_id, barber_id, weekday, kind, start_time, end_time)
+        select shop_id, id, day, 'work', '09:00', '17:00' from app.barbers, generate_series(1, 7) as day
+        where shop_id = ${id}`;
+      return { service: service!.id, barbers: barbers.map((barber) => barber.id) };
+    },
+    async addBarberLogin(barberId: string) {
+      const login = `barber-${id}@example.com`;
+      const made = await auth.auth.admin.createUser({ email: login, password, email_confirm: true });
+      if (made.error) throw made.error;
+      await sql`insert into app.shop_members ${sql({ shop_id: id, user_id: made.data.user.id, role: "barber", barber_id: barberId })}`;
+      return login;
+    },
     async remove() {
       const users = await sql<{ user_id: string }[]>`select user_id from app.shop_members where shop_id = ${id}`;
       await sql`delete from app.shops where id = ${id}`;

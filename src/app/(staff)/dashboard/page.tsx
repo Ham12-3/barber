@@ -1,26 +1,35 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { z } from "zod";
 import { requireOwner } from "@/auth/session";
 import { BookingList } from "@/components/booking-list";
-import { formatDate } from "@/core/time";
-import { getTodaysBarbers, getTodaysBookings } from "@/services/diary";
+import { DayNav } from "@/components/day-nav";
+import { KeepFresh } from "@/components/keep-fresh";
+import { Notice } from "@/components/notice";
+import { Button } from "@/components/ui/button";
+import { londonDate } from "@/core/time";
+import { getDaysBarbers, getDaysBookings } from "@/services/diary";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = { title: "Diary" };
 
-export default async function DashboardPage() {
+const asked = z.object({ date: z.iso.date().optional().catch(undefined) });
+
+export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const owner = await requireOwner();
-  const [barbers, bookings] = await Promise.all([
-    getTodaysBarbers(owner.user_id, owner.shop_id),
-    getTodaysBookings(owner.user_id, owner.shop_id),
-  ]);
+  const today = londonDate(new Date());
+  const date = asked.parse(await searchParams).date ?? today;
+  const [barbers, bookings] = await Promise.all([getDaysBarbers(owner, date), getDaysBookings(owner, date)]);
 
   return (
     <main className="py-6">
-      <h1 className="text-3xl font-semibold tracking-tight">Today</h1>
-      <p className="mt-1 text-muted-foreground">{formatDate(new Date())}</p>
-      {barbers.length === 0 && (
-        <p className="mt-6 rounded-lg border border-dashed p-5 text-muted-foreground">
-          No barbers have been added yet.
-        </p>
+      <KeepFresh />
+      <h1 className="mb-4 text-3xl font-semibold tracking-tight">Diary</h1>
+      <DayNav base="/dashboard" date={date} today={today} />
+      {barbers.length === 0 ? <Notice>No barbers have been added yet.</Notice> : (
+        <div className="grid grid-cols-2 gap-3">
+          {date === today && <Button asChild size="lg"><Link href="/bookings/walk-in">Walk-in</Link></Button>}
+          <Button asChild size="lg" variant="outline"><Link href={`/bookings/new?date=${date}&from=${date}`}>Add booking</Link></Button>
+        </div>
       )}
       {barbers.map((barber) => (
         <section key={barber.id} aria-labelledby={`barber-${barber.id}`} className="mt-8">

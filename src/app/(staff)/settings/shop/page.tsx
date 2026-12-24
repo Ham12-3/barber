@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireOwner } from "@/auth/session";
 import { ActionForm, Field, SelectField } from "@/components/action-form";
 import { PageHeading } from "@/components/page-heading";
@@ -35,7 +36,7 @@ export default async function ShopPage() {
         />
       </ActionForm>
       <p className="mt-8 text-sm text-muted-foreground">
-        Your public page will be at <span className="font-medium text-foreground">/s/{shop.slug}</span>. It isn&apos;t ready yet.
+        Clients book at <Link href={`/s/${shop.slug}`} className="font-medium text-primary underline underline-offset-4">/s/{shop.slug}</Link>.
       </p>
     </main>
   );
